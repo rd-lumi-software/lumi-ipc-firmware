@@ -28,6 +28,8 @@ null::sysinit:/bin/ln -sf /proc/self/fd/2 /dev/stderr
 # Run rc scripts
 ::sysinit:/etc/init.d/rcS
 
+::respawn:/lumi/bin/lumi-watchdog
+::respawn:/lumi/bin/lumi-reset-button
 ::respawn:/etc/init.d/S61lumi-streamer-watch run
 
 # Put a getty on the serial port

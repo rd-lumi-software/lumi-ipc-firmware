@@ -1,0 +1,22 @@
+#!/bin/sh
+# Keep the Ingenic SoC hardware watchdog fed while Linux/userspace is responsive.
+# BusyBox watchdog sends magic close ('V') on SIGTERM during orderly shutdown/reboot.
+set -eu
+
+WDT_DEV="${LUMI_WDT_DEV:-/dev/watchdog}"
+INHIBIT="${LUMI_WDT_INHIBIT:-/tmp/lumi-watchdog.disabled}"
+INTERVAL="${LUMI_WDT_INTERVAL:-10}"
+TIMEOUT="${LUMI_WDT_TIMEOUT:-30}"
+
+if [ -e "$INHIBIT" ]; then
+	logger -t lumi-watchdog "hardware watchdog inhibited by $INHIBIT" 2>/dev/null || true
+	exec sleep 3600
+fi
+
+if [ ! -c "$WDT_DEV" ]; then
+	logger -t lumi-watchdog "watchdog device $WDT_DEV unavailable; sleeping" 2>/dev/null || true
+	exec sleep 3600
+fi
+
+logger -t lumi-watchdog "arming $WDT_DEV (interval=${INTERVAL}s timeout=${TIMEOUT}s)" 2>/dev/null || true
+exec /sbin/watchdog -F -t "$INTERVAL" -T "$TIMEOUT" "$WDT_DEV"

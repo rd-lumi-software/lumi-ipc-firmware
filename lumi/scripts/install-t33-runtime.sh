@@ -15,7 +15,13 @@ if find "$runtime" -name relay-key.json -print -quit | grep -q .; then echo 'Ref
 python3 "$(dirname "$0")/t33-gateway-profile.py" create "$runtime" "$destination/gateway-profile.json"
 rm -rf "$target/usr/lib/lumi-ipc-streamer"
 mkdir -p "$destination/bin" "$destination/lib"
-for name in "${required[@]}"; do install -m 755 "$runtime/bin/$name" "$destination/bin/$name"; done
+for name in "${required[@]}"; do
+ if [ -L "$runtime/bin/$name" ]; then
+  cp -aP "$runtime/bin/$name" "$destination/bin/$name"
+ else
+  install -m 755 "$runtime/bin/$name" "$destination/bin/$name"
+ fi
+done
 # The firmware owns the log directory even when the relay wrapper comes from a pinned streamer.
 relay_init=$destination/bin/lumi-t33gs-relay-agent
 sed -i 's|^readonly logfile=/tmp/lumi-t33gs-relay-agent\.log$|readonly logfile=/tmp/log/lumi-t33gs-relay-agent.log|' "$relay_init"
@@ -37,7 +43,11 @@ fi
 gzip -dc "$runtime/bin/relay-agent.t33gs.gz" > "$destination/bin/relay-agent.t33gs"
 chmod 755 "$destination/bin/relay-agent.t33gs"
 rm -f "$destination/bin/relay-agent.t33gs.gz"
-cat "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.LGPLv2.1" "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.zlib" "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.libjpeg-turbo" > "$destination/LICENSES.txt"
+{
+ for lic in "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.LGPLv2.1" "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.zlib" "$runtime/bin/lumi-snapshot-ffmpeg.COPYING.libjpeg-turbo"; do
+  [ -f "$lic" ] && cat "$lic"
+ done
+} > "$destination/LICENSES.txt"
 cat "${T33_KERNEL_COPYING:-${BUILD_DIR:?}/linux-custom/COPYING}" >> "$destination/LICENSES.txt"
 cp -a "$runtime/recording/bin/ipc-stream-recorder" "$destination/bin/"
 cp -a "$runtime/tunnel.cert" "$destination/"

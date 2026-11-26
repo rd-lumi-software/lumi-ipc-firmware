@@ -1,0 +1,62 @@
+#!/bin/sh
+# Orderly factory reset: stop runtime cleanly, purge user/binding state in /overlay,
+# clear Wi-Fi credentials in U-Boot env, and reboot to clean defaults.
+set -eu
+umask 077
+
+OVERLAY="${LUMI_RESET_OVERLAY:-/overlay}"
+STREAMER_INIT="${LUMI_RESET_STREAMER_INIT:-/etc/init.d/S60lumi-streamer}"
+OTA_LOCK="${LUMI_RESET_OTA_LOCK:-/tmp/sysupgrade.lock}"
+DRY_RUN=0
+
+if [ "${1:-}" = "--dry-run" ]; then
+	DRY_RUN=1
+fi
+
+if [ -e "$OTA_LOCK" ]; then
+	echo "lumi-factory-reset: refused during active OTA ($OTA_LOCK)" >&2
+	exit 1
+fi
+
+logger -t lumi-factory-reset "starting factory reset (dry_run=$DRY_RUN)" 2>/dev/null || true
+
+if [ "$DRY_RUN" = 0 ] && [ -x "$STREAMER_INIT" ]; then
+	"$STREAMER_INIT" stop || true
+fi
+
+purge_paths="
+config.json
+lumi-gateway
+relay-key.json
+network.env
+lumi-runtime-recovery
+lumi-security
+dropbear/authorized_keys
+lumi-admin
+"
+
+for rel in $purge_paths; do
+	target="$OVERLAY/$rel"
+	if [ -e "$target" ] || [ -L "$target" ]; then
+		if [ "$DRY_RUN" = 1 ]; then
+			echo "dry-run: rm -rf $target"
+		else
+			rm -rf "$target"
+		fi
+	fi
+done
+
+if command -v fw_setenv >/dev/null 2>&1; then
+	if [ "$DRY_RUN" = 1 ]; then
+		echo "dry-run: fw_setenv wlanssid; fw_setenv wlanpass"
+	else
+		fw_setenv wlanssid 2>/dev/null || true
+		fw_setenv wlanpass 2>/dev/null || true
+	fi
+fi
+
+if [ "$DRY_RUN" = 0 ]; then
+	sync
+	logger -t lumi-factory-reset "factory reset complete; rebooting" 2>/dev/null || true
+	reboot
+fi

@@ -1,0 +1,89 @@
+#!/bin/sh
+# Physical Reset button watcher for T33gs PRJ008 (board-verified GPB26 = gpio58, active-low).
+# Requires a continuous 5-second hold (25 x 200ms) to trigger factory reset.
+# Refuses to fire if held at boot (stuck button guard) or during an active OTA.
+set -eu
+
+GPIO="${LUMI_RESET_GPIO:-58}"
+GPIO_ROOT="${LUMI_GPIO_ROOT:-/sys/class/gpio}"
+ACTIVE_VAL="${LUMI_RESET_ACTIVE_VALUE:-0}"
+HOLD_TICKS="${LUMI_RESET_HOLD_TICKS:-25}"
+POLL_US="${LUMI_RESET_POLL_US:-200000}"
+OTA_LOCK="${LUMI_RESET_OTA_LOCK:-/tmp/sysupgrade.lock}"
+RESET_CMD="${LUMI_RESET_CMD:-/lumi/bin/lumi-factory-reset}"
+MAX_ITER="${LUMI_RESET_MAX_ITER:-0}"
+
+PIN_DIR="$GPIO_ROOT/gpio$GPIO"
+VAL_FILE="$PIN_DIR/value"
+
+if [ ! -e "$GPIO_ROOT/export" ] && [ ! -e "$VAL_FILE" ]; then
+	echo "lumi-reset-button: gpio sysfs unavailable ($GPIO_ROOT)" >&2
+	sleep 60
+	exit 0
+fi
+
+if [ ! -d "$PIN_DIR" ]; then
+	printf '%s\n' "$GPIO" > "$GPIO_ROOT/export" 2>/dev/null || true
+fi
+
+if [ ! -f "$VAL_FILE" ]; then
+	echo "lumi-reset-button: cannot access $VAL_FILE" >&2
+	sleep 60
+	exit 0
+fi
+
+if [ -w "$PIN_DIR/direction" ]; then
+	printf 'in\n' > "$PIN_DIR/direction" 2>/dev/null || true
+fi
+
+read_val() {
+	IFS= read -r v < "$VAL_FILE" 2>/dev/null || return 1
+	printf '%s' "$v"
+}
+
+sleep_tick() {
+	if command -v usleep >/dev/null 2>&1; then
+		usleep "$POLL_US"
+	else
+		sleep 1
+	fi
+}
+
+# Stuck-button guard: if already pressed on startup, wait for release before arming.
+armed=1
+if [ "$(read_val || printf '1')" = "$ACTIVE_VAL" ]; then
+	armed=0
+	logger -t lumi-reset-button "gpio$GPIO active at startup; waiting for release before arming" 2>/dev/null || true
+fi
+
+held=0
+iter=0
+while :; do
+	if [ "$MAX_ITER" -gt 0 ] && [ "$iter" -ge "$MAX_ITER" ]; then
+		exit 0
+	fi
+	iter=$((iter + 1))
+
+	val=$(read_val || printf '1')
+	if [ "$val" = "$ACTIVE_VAL" ]; then
+		if [ "$armed" = 1 ]; then
+			held=$((held + 1))
+			if [ "$held" -ge "$HOLD_TICKS" ]; then
+				if [ -e "$OTA_LOCK" ]; then
+					logger -t lumi-reset-button "hold threshold reached during OTA; ignored" 2>/dev/null || true
+					held=0
+					armed=0
+				else
+					logger -t lumi-reset-button "continuous hold reached on gpio$GPIO; invoking factory reset" 2>/dev/null || true
+					"$RESET_CMD" || true
+					exit 0
+				fi
+			fi
+		fi
+	else
+		held=0
+		armed=1
+	fi
+
+	sleep_tick
+done

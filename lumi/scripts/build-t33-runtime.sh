@@ -22,8 +22,8 @@ export T33GS_NATIVE_PREFIX="$root/native"
 export CARGO_BUILD_JOBS=${LUMI_BUILD_JOBS:-4}
 export WAKEWORD_BUILD_JOBS=$CARGO_BUILD_JOBS SNAPSHOT_BUILD_JOBS=$CARGO_BUILD_JOBS AAC_BUILD_JOBS=$CARGO_BUILD_JOBS
 # Voice also builds the gateway: select the same profile before either entrypoint.
-# The preceding full firmware enabled all three; gateway defaults enable DMA only.
-export T33GS_GATEWAY_DMA_AES=1 T33GS_GATEWAY_DMA_GCM_BATCH=1 T33GS_GATEWAY_DMA_GCM_MXU2=1
+# Enable DMA AES-GCM + MXU2 GHASH + zero-copy sendmmsg batching (board-verified on .171).
+export T33GS_GATEWAY_DMA_AES=1 T33GS_GATEWAY_DMA_GCM_BATCH=1 T33GS_GATEWAY_DMA_GCM_MXU2=1 T33GS_GATEWAY_UDP_BATCH=1
 # Opus encode is CPU-bound on Xburst; retain fixed-point controls and use its
 # supported MIPS32 ISA, without enabling the upstream DSPR2 assembly path.
 cmake -S "$root/source/opus" -B "$root/opus" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=mips \

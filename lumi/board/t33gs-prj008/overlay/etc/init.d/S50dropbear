@@ -38,6 +38,15 @@ prepare_hostkey() {
 
 start() {
  [ -f /var/run/lumi-firewall.ready ] || { echo 'SSH refused: firewall not ready' >&2; return 1; }
+ if [ -f /lumi/prod-hardened ]; then
+  if [ ! -f /overlay/lumi-admin/debug-ssh-enabled ] || [ -L /overlay/lumi-admin/debug-ssh-enabled ] ||
+     [ "$(stat -c '%u:%a' /overlay/lumi-admin/debug-ssh-enabled)" != 0:600 ]; then
+   echo 'SSH disabled on production-hardened image'
+   return 0
+  fi
+  [ -s /overlay/dropbear/authorized_keys ] || { echo 'SSH keys missing on hardened image' >&2; return 1; }
+  DAEMON_ARGS="$DAEMON_ARGS -s"
+ fi
  if [ -e /overlay/lumi-admin/ssh-key-only ] || [ -L /overlay/lumi-admin/ssh-key-only ]; then
   [ -f /overlay/lumi-admin/ssh-key-only ] && [ ! -L /overlay/lumi-admin/ssh-key-only ] || return 1
   [ "$(stat -c '%u:%a' /overlay/lumi-admin/ssh-key-only)" = 0:600 ] || return 1
