@@ -31,8 +31,8 @@ null::sysinit:/bin/ln -sf /proc/self/fd/2 /dev/stderr
 ::respawn:/lumi/bin/lumi-watchdog
 ::respawn:/etc/init.d/S61lumi-streamer-watch run
 
-# Put a getty on the serial port
-console::respawn:/sbin/getty -L console 0 vt100
+# Put a getty on the serial port (locked on production images)
+console::respawn:/lumi/bin/lumi-console-getty
 
 # Stuff to do before rebooting
 ::shutdown:/etc/init.d/rcK

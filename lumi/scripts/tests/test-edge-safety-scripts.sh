@@ -4,10 +4,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 WDT="$ROOT/lumi/board/t33gs-prj008/overlay/lumi/bin/lumi-watchdog"
 RST="$ROOT/lumi/board/t33gs-prj008/overlay/lumi/bin/lumi-factory-reset"
+TTY="$ROOT/lumi/board/t33gs-prj008/overlay/lumi/bin/lumi-console-getty"
 S50="$ROOT/lumi/board/t33gs-prj008/overlay/etc/init.d/S50dropbear"
 
 /bin/sh -n "$WDT"
 /bin/sh -n "$RST"
+/bin/sh -n "$TTY"
 /bin/sh -n "$S50"
 
 TMP="$(mktemp -d)"
@@ -36,4 +38,13 @@ if grep -q "lumi-voice" <<< "$out"; then
   exit 1
 fi
 
-echo "PASS: lumi-watchdog, lumi-factory-reset, and S50dropbear checks"
+# Test production UART console lock (1.12).
+touch "$TMP/prod-hardened"
+set +e
+LUMI_PROD_MARKER="$TMP/prod-hardened" LUMI_UART_UNLOCK="$TMP/no-unlock" \
+  LUMI_CONSOLE_TEST_EXIT=1 "$TTY"
+rc=$?
+set -e
+test "$rc" -eq 42
+
+echo "PASS: lumi-watchdog, lumi-factory-reset, lumi-console-getty, and S50dropbear checks"
