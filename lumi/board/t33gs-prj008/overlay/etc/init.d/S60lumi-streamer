@@ -111,7 +111,7 @@ start() {
   export LUMI_RECORDER_BIN=$BIN/ipc-stream-recorder LUMI_MODULE_RECORDING=1
  fi
  if [ "$LUMI_MODULE_PTZ" = 1 ]; then
-  [ -c /dev/motor ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_motor.ko"
+  [ -c /dev/motor ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_motor.ko" max_rate_halfsteps_per_second="${LUMI_MOTOR_MAX_RATE:-100}"
   chmod 600 /dev/motor
  fi
  [ -f /var/run/lumi-firewall.ready ] || { echo 'Lumi firewall not ready' >&2; return 1; }
