@@ -13,6 +13,29 @@
     "connectivity": true,
     "relay": true
   },
+  "video": {
+    "fs0": {
+      "width": 2560,
+      "height": 1440,
+      "fps": 25,
+      "codec": "h264",
+      "bitrate_kbps": 4096
+    },
+    "fs1": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 25,
+      "codec": "h264",
+      "bitrate_kbps": 1500
+    },
+    "fs2": {
+      "width": 640,
+      "height": 384,
+      "fps": 25,
+      "codec": "nv12",
+      "bitrate_kbps": 0
+    }
+  },
   "defaults": {
     "generation": 0,
     "camera_name": "lumi",
