@@ -1,0 +1,17 @@
+#!/bin/sh
+
+if [ "${SUBSYSTEM:-}" = block ]; then
+ device=${DEVNAME:-${DEVPATH##*/}}
+ case "$device" in
+  mmcblk0|mmcblk0p[0-9]*)
+   # devtmpfs owns the nodes while the recorder owns repartitioning and mount.
+   [ ! -d /tmp/lumi-sd-format.lock ] || exit 0
+   # A delayed remove must not unlink a node the kernel has already recreated.
+   if [ "${ACTION:-}" = remove ] && [ -e "/sys/class/block/$device" ]; then
+    exit 0
+   fi
+   ;;
+ esac
+fi
+
+exec /sbin/mdev "$@"

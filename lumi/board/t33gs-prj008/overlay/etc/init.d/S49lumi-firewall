@@ -1,5 +1,5 @@
 #!/bin/sh
-# No network daemon until both protocol families have an explicit inbound policy.
+# Load both protocol families before starting SSH and the runtime.
 set -eu
 umask 077
 case "${1:-start}" in start|restart|reload) ;; *) exit 0;; esac
@@ -18,8 +18,8 @@ for family in 4 6; do
  if [ -f "$rules" ]; then
   [ ! -L "$rules" ] && [ "$(stat -c '%u:%a' "$rules")" = 0:600 ]
   "$restore" < "$rules"
- else
-  # Unprovisioned boards require local UART/admin provisioning, not an open API.
+ elif [ -f /lumi/prod-hardened ]; then
+  # Unprovisioned production images default-drop inbound until a device policy is installed.
   if [ "$family" = 4 ]; then
    icmp='-A INPUT -p icmp -j ACCEPT'
    dhcp='-A INPUT -p udp --sport 67 --dport 68 -j ACCEPT'
@@ -36,6 +36,15 @@ for family in 4 6; do
 -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 $icmp
 $dhcp
+COMMIT
+RULES
+ else
+  # Dev/lab images allow remote management until a device policy is installed.
+  "$restore" <<RULES
+*filter
+:INPUT ACCEPT [0:0]
+:FORWARD ACCEPT [0:0]
+:OUTPUT ACCEPT [0:0]
 COMMIT
 RULES
  fi
