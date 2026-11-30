@@ -76,6 +76,8 @@ start() {
  fi
  # Preserve the separately provisioned voice pilot without embedding secrets.
  voice=/overlay/lumi-voice
+ voice_defaults=/lumi
+ voice_runtime=/tmp/lumi-voice
  if [ ! -x "$BIN/ipc-voice-worker" ]; then export LUMI_MODULE_VOICE=0; fi
  if [ -x "$BIN/ipc-voice-worker" ] && [ -f "$voice/ENABLED" ] && [ -f "$voice/READY" ]; then
   [ "$(stat -c '%u:%a' "$voice")" = 0:700 ] && [ ! -L "$voice" ]
@@ -89,17 +91,38 @@ start() {
    echo 'Lumi voice: invalid shell syntax in voice.conf' >&2; return 1;
   }
   . "$voice/voice.conf"
-  "$BIN/ipc-voice-worker" --check-config >/dev/null || return 1
-  mkdir -p /tmp/lumi-voice
-  chmod 700 /tmp/lumi-voice
-  for name in ENABLED READY model.tflite webrtc_profile.ini; do
+  mkdir -p "$voice_runtime"
+  chmod 700 "$voice_runtime"
+  for name in ENABLED READY model.tflite; do
    [ -f "$voice/$name" ] && [ ! -L "$voice/$name" ]
    [ "$(stat -c '%u:%a' "$voice/$name")" = 0:600 ]
-   cp "$voice/$name" "/tmp/lumi-voice/$name"
-   chmod 600 "/tmp/lumi-voice/$name"
+   cp "$voice/$name" "$voice_runtime/$name"
+   chmod 600 "$voice_runtime/$name"
   done
+  if [ -e "$voice/webrtc_profile.ini" ]; then
+   [ -f "$voice/webrtc_profile.ini" ] && [ ! -L "$voice/webrtc_profile.ini" ]
+   [ "$(stat -c '%u:%a' "$voice/webrtc_profile.ini")" = 0:600 ]
+   cp "$voice/webrtc_profile.ini" "$voice_runtime/webrtc_profile.ini"
+  else
+   [ -f "$voice_defaults/webrtc_profile.ini" ] && [ ! -L "$voice_defaults/webrtc_profile.ini" ]
+   cp "$voice_defaults/webrtc_profile.ini" "$voice_runtime/webrtc_profile.ini"
+  fi
+  chmod 600 "$voice_runtime/webrtc_profile.ini"
+  if [ -z "${LUVOX_INIT_FILE:-}" ] || [ ! -e "$LUVOX_INIT_FILE" ]; then
+   if [ -e "$voice/luvox-init.json" ]; then
+    [ -f "$voice/luvox-init.json" ] && [ ! -L "$voice/luvox-init.json" ]
+    [ "$(stat -c '%u:%a' "$voice/luvox-init.json")" = 0:600 ]
+    cp "$voice/luvox-init.json" "$voice_runtime/luvox-init.json"
+   else
+    [ -f "$voice_defaults/luvox-init.json" ] && [ ! -L "$voice_defaults/luvox-init.json" ]
+    cp "$voice_defaults/luvox-init.json" "$voice_runtime/luvox-init.json"
+   fi
+   chmod 600 "$voice_runtime/luvox-init.json"
+   export LUVOX_INIT_FILE="$voice_runtime/luvox-init.json"
+  fi
+  "$BIN/ipc-voice-worker" --check-config >/dev/null || return 1
   export LUMI_MODULE_VOICE=1 LUMI_VOICE_BIN=$BIN/lumi-voice-riscv
-  export LUMI_VOICE_DIR=/tmp/lumi-voice LUMI_VOICE_MODEL=/tmp/lumi-voice/model.tflite
+  export LUMI_VOICE_DIR="$voice_runtime" LUMI_VOICE_MODEL="$voice_runtime/model.tflite"
  fi
  # Keep the lightweight recorder alive without a card: it owns hotplug/format.
  unset LUMI_RECORDER_BIN

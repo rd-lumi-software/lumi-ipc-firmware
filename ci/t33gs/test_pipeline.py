@@ -132,6 +132,60 @@ class PipelineTests(unittest.TestCase):
                     + '\n[ "$LUMI_MODULE_VOICE" = 0 ]\n')
             subprocess.run(['sh', '-c', code, 'voice-disabled', str(root)], check=True)
 
+    def test_voice_rootfs_defaults_and_s60_fallback(self):
+        import os
+        board_overlay = HERE.parents[1] / 'lumi/board/t33gs-prj008/overlay'
+        s60 = board_overlay / 'etc/init.d/S60lumi-streamer'
+        subprocess.run(['/bin/sh', '-n', str(s60)], check=True)
+        profile = (board_overlay / 'lumi/webrtc_profile.ini').read_text()
+        self.assertIn('[HP_AI]\nHP_enable=true\ncofrequency=100\n', profile)
+        self.assertIn('[NS_AI]\nNS_enable=true\nset_level=kModerate\n', profile)
+        self.assertIn('[AGC_AI]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=6\nset_compression_gain_db=9\n', profile)
+        init_json = json.loads((board_overlay / 'lumi/luvox-init.json').read_text())
+        self.assertEqual(
+            set(init_json.keys()),
+            {'external_id', 'model_id', 'tts_model_id', 'tts_speaker_id', 'prompt', 'tools', 'variables'},
+        )
+        self.assertIsNone(init_json['external_id'])
+        self.assertEqual([t['name'] for t in init_json['tools']], ['take_snapshot', 'control_ptz'])
+
+        # Exercise S60 voice staging with rootfs defaults when overlay lacks webrtc_profile.ini and luvox-init.json.
+        src = s60.read_text()
+        voice = src[src.index(' voice=/overlay/lumi-voice'):src.index(' # Keep the lightweight recorder')]
+        uid = os.getuid()
+        voice = (voice
+                 .replace('voice=/overlay/lumi-voice', 'voice="$1/overlay"')
+                 .replace('voice_defaults=/lumi', 'voice_defaults="$1/defaults"')
+                 .replace('voice_runtime=/tmp/lumi-voice', 'voice_runtime="$1/runtime"')
+                 .replace('= 0:700', f'= {uid}:700')
+                 .replace('= 0:600', f'= {uid}:600'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ov = root / 'overlay'
+            ov.mkdir(mode=0o700)
+            ov.chmod(0o700)
+            (ov / 'ENABLED').write_text('cpu16k-v1\n')
+            (ov / 'READY').write_text('ready\n')
+            (ov / 'model.tflite').write_bytes(b'model')
+            (ov / 'voice.conf').write_text('export LUVOX_TOKEN_URL=https://voice.example/token\n')
+            for name in ('ENABLED', 'READY', 'model.tflite', 'voice.conf'):
+                (ov / name).chmod(0o600)
+            defaults = root / 'defaults'
+            defaults.mkdir()
+            (defaults / 'webrtc_profile.ini').write_text(profile)
+            (defaults / 'luvox-init.json').write_text((board_overlay / 'lumi/luvox-init.json').read_text())
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            worker = bin_dir / 'ipc-voice-worker'
+            worker.write_text('#!/bin/sh\n[ "$1" = --check-config ] && [ -f "$LUVOX_INIT_FILE" ] && printf "%s" "$LUVOX_INIT_FILE" > "$CHECK_OUT"\n')
+            worker.chmod(0o755)
+            code = f'set -eu\nBIN="{bin_dir}"\nexport CHECK_OUT="{root}/checked"\n' + voice
+            subprocess.run(['/bin/sh', '-c', code, 'voice-defaults', str(root)], check=True)
+            self.assertEqual((root / 'checked').read_text(), str(root / 'runtime/luvox-init.json'))
+            self.assertEqual((root / 'runtime/webrtc_profile.ini').read_text(), profile)
+            self.assertEqual((root / 'runtime/luvox-init.json').stat().st_mode & 0o777, 0o600)
+            self.assertEqual((root / 'runtime/webrtc_profile.ini').stat().st_mode & 0o777, 0o600)
+
     def test_kernel_verifier_rejects_uimage_name_incompatible_with_ota(self):
         spec = importlib.util.spec_from_file_location(
             'kernel_verifier', HERE.parents[1] / 'contrib/verify-t33gs-k4494.py')

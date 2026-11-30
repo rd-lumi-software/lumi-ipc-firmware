@@ -30,18 +30,21 @@ boot scripts no longer launch/watch standalone P2P. Keep the external relay
 connector when configured. Historical process descriptions below refer to the
 earlier image.
 
-Voice credentials/model/profile are
+Voice credentials/model are
 separately provisioned under root-owned mode-0700 `/overlay/lumi-voice`, with
-mode-0600 `ENABLED`, `READY`, `model.tflite`, `webrtc_profile.ini`, `voice.conf`.
-`ENABLED` retains `cpu16k-v1`. S60 copies the model/AEC state to RAM before core
+mode-0600 `ENABLED`, `READY`, `model.tflite`, `voice.conf`.
+Rootfs ships tuned non-secret defaults at `/lumi/webrtc_profile.ini` (`HP_AI=100`,
+`NS=kModerate`, `AGC gain=9/target=6`) and `/lumi/luvox-init.json` (auto `CAMERA-<MAC>`
+external ID with built-in `take_snapshot` and `control_ptz` tools); optional mode-0600
+files under `/overlay/lumi-voice/` override those defaults when present.
+`ENABLED` retains `cpu16k-v1`. S60 copies the model/AEC/init state to RAM before core
 starts. S60 checks and sources `/overlay/lumi-voice/voice.conf` (shell export
 assignments), then validates the inherited settings using the voice worker's
 safe `--check-config` before starting the supervisor/core. Each process reads
 its own environment through clap; changes require a reboot on T33. Provision
 `tools/voice-runtime/config/voice.conf.example` from the streamer repository
-with this device's secret. An optional private `luvox-init.json` stays in overlay and
-is referenced by `LUVOX_INIT_FILE`; the main supervisor owns combined voice restart. None of those private
-files belongs in the firmware. Without a mounted card, the recorder stays alive
+with this device's secret; the main supervisor owns combined voice restart. None of those private
+credentials belongs in the firmware. Without a mounted card, the recorder stays alive
 to manage hotplug/format; recording waits for usable storage.
 
 The image includes the shared runtime profile qualified on the .171 and .241

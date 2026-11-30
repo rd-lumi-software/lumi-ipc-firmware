@@ -1,0 +1,52 @@
+{
+  "external_id": null,
+  "model_id": null,
+  "tts_model_id": null,
+  "tts_speaker_id": null,
+  "prompt": null,
+  "tools": [
+    {
+      "name": "take_snapshot",
+      "description": "Chụp ảnh màn hình hiện tại từ camera và lưu vào thẻ nhớ. Dùng khi người dùng yêu cầu chụp ảnh hoặc chụp màn hình.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["main", "sub_stream"],
+            "description": "Nguồn ảnh chụp: 'main' (mặc định, độ phân giải cao từ ISP) hoặc 'sub_stream' (nhanh hơn, nhẹ hơn)."
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "control_ptz",
+      "description": "Điều khiển xoay camera PTZ theo hướng trái, phải, lên, xuống, về vị trí gốc (home) hoặc dừng xoay (stop).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "direction": {
+            "type": "string",
+            "enum": ["left", "right", "up", "down", "home", "stop"],
+            "description": "Hướng điều khiển PTZ: left (trái), right (phải), up (lên), down (xuống), home (về gốc), stop (dừng)."
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 5000,
+            "description": "Thời gian xoay tính bằng mili-giây (mặc định 800ms, dùng cho left/right/up/down)."
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 1.0,
+            "description": "Tốc độ xoay từ 0.1 đến 1.0 (mặc định 0.6, dùng cho left/right/up/down)."
+          }
+        },
+        "required": ["direction"]
+      }
+    }
+  ],
+  "variables": null
+}
