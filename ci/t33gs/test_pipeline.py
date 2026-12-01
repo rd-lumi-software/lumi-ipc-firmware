@@ -138,9 +138,12 @@ class PipelineTests(unittest.TestCase):
         s60 = board_overlay / 'etc/init.d/S60lumi-streamer'
         subprocess.run(['/bin/sh', '-n', str(s60)], check=True)
         profile = (board_overlay / 'lumi/webrtc_profile.ini').read_text()
-        self.assertIn('[HP_AI]\nHP_enable=true\ncofrequency=100\n', profile)
+        self.assertIn('[HP]\nHP_enable=true\n', profile)
+        self.assertIn('[NS]\nNS_enable=true\nset_level=kModerate\n', profile)
+        self.assertIn('[AGC]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=3\n', profile)
+        self.assertIn('[HP_AI]\nHP_enable=true\ncofrequency=160\n', profile)
         self.assertIn('[NS_AI]\nNS_enable=true\nset_level=kModerate\n', profile)
-        self.assertIn('[AGC_AI]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=6\nset_compression_gain_db=9\n', profile)
+        self.assertIn('[AGC_AI]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=3\n', profile)
         init_json = json.loads((board_overlay / 'lumi/luvox-init.json').read_text())
         self.assertEqual(
             set(init_json.keys()),
