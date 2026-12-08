@@ -46,6 +46,42 @@
         },
         "required": ["direction"]
       }
+    },
+    {
+      "name": "get_volume",
+      "description": "Lấy mức âm lượng loa hiện tại của camera (thang từ 0 đến 100%). Dùng khi người dùng hỏi âm lượng hiện tại đang là bao nhiêu.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    },
+    {
+      "name": "control_volume",
+      "description": "Điều chỉnh âm lượng loa của camera: tăng âm lượng (increase), giảm âm lượng (decrease), đặt mức cụ thể 0-100% (set), tắt tiếng loa (mute) hoặc mở tối đa (max).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": ["increase", "decrease", "set", "mute", "max"],
+            "description": "Hành động: 'increase' (tăng âm lượng), 'decrease' (giảm âm lượng), 'set' (đặt mức âm lượng theo tham số volume), 'mute' (về 0%), 'max' (lên 100%)."
+          },
+          "volume": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mức âm lượng cần đặt từ 0 đến 100 (dùng khi action là 'set')."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Mức phần trăm tăng hoặc giảm mỗi lần (mặc định 20 khi dùng 'increase' hoặc 'decrease')."
+          }
+        },
+        "required": ["action"]
+      }
     }
   ],
   "variables": null

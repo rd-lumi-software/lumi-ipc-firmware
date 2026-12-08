@@ -33,9 +33,10 @@ earlier image.
 Voice credentials/model are
 separately provisioned under root-owned mode-0700 `/overlay/lumi-voice`, with
 mode-0600 `ENABLED`, `READY`, `model.tflite`, `voice.conf`.
-Rootfs ships tuned non-secret defaults at `/lumi/webrtc_profile.ini` (`HP_AI=100`,
-`NS=kModerate`, `AGC gain=9/target=6`) and `/lumi/luvox-init.json` (auto `CAMERA-<MAC>`
-external ID with built-in `take_snapshot` and `control_ptz` tools); optional mode-0600
+Rootfs ships tuned non-secret defaults at `/lumi/webrtc_profile.ini` (80 Hz mic
+high-pass filter, `kLow` noise suppression, and `+12 dB` / `-3 dBFS` fixed-digital
+mic AGC paired with `IMP_AI_SetGain=27`) and `/lumi/luvox-init.json` (auto `CAMERA-<MAC>`
+external ID with built-in `take_snapshot`, `control_ptz`, `get_volume`, and `control_volume` tools); optional mode-0600
 files under `/overlay/lumi-voice/` override those defaults when present.
 `ENABLED` retains `cpu16k-v1`. S60 copies the model/AEC/init state to RAM before core
 starts. S60 checks and sources `/overlay/lumi-voice/voice.conf` (shell export

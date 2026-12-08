@@ -139,18 +139,21 @@ class PipelineTests(unittest.TestCase):
         subprocess.run(['/bin/sh', '-n', str(s60)], check=True)
         profile = (board_overlay / 'lumi/webrtc_profile.ini').read_text()
         self.assertIn('[HP]\nHP_enable=true\n', profile)
-        self.assertIn('[NS]\nNS_enable=true\nset_level=kModerate\n', profile)
-        self.assertIn('[AGC]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=3\n', profile)
-        self.assertIn('[HP_AI]\nHP_enable=true\ncofrequency=160\n', profile)
-        self.assertIn('[NS_AI]\nNS_enable=true\nset_level=kModerate\n', profile)
-        self.assertIn('[AGC_AI]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=3\n', profile)
+        self.assertIn('[NS]\nNS_enable=true\nset_level=kLow\n', profile)
+        self.assertIn('[AGC]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=12\n', profile)
+        self.assertIn('[HP_AI]\nHP_enable=true\ncofrequency=80\n', profile)
+        self.assertIn('[NS_AI]\nNS_enable=true\nset_level=kLow\n', profile)
+        self.assertIn('[AGC_AI]\nAGC_enable=true\nset_mode=kFixedDigital\nset_target_level_dbfs=3\nset_compression_gain_db=12\n', profile)
         init_json = json.loads((board_overlay / 'lumi/luvox-init.json').read_text())
         self.assertEqual(
             set(init_json.keys()),
             {'external_id', 'model_id', 'tts_model_id', 'tts_speaker_id', 'prompt', 'tools', 'variables'},
         )
         self.assertIsNone(init_json['external_id'])
-        self.assertEqual([t['name'] for t in init_json['tools']], ['take_snapshot', 'control_ptz'])
+        self.assertEqual(
+            [t['name'] for t in init_json['tools']],
+            ['take_snapshot', 'control_ptz', 'get_volume', 'control_volume'],
+        )
 
         # Exercise S60 voice staging with rootfs defaults when overlay lacks webrtc_profile.ini and luvox-init.json.
         src = s60.read_text()
