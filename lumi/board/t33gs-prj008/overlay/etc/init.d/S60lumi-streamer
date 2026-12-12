@@ -78,8 +78,16 @@ start() {
  voice=/overlay/lumi-voice
  voice_defaults=/lumi
  voice_runtime=/tmp/lumi-voice
+ # The embedded worker package is opt-in. Legacy images keep separate executables.
+ embedded=0
+ if [ -f "$BIN/embedded-workers-v1" ]; then
+  [ -x "$BIN/ipc-stream-core" ] || return 1
+  embedded=1
+  export LUMI_SERVICES_EMBEDDED=1 LUMI_RECORDER_EMBEDDED=1 LUMI_VOICE_EMBEDDED=1
+  export LUMI_MODULE_VOICE=0
+ fi
  if [ ! -x "$BIN/ipc-voice-worker" ]; then export LUMI_MODULE_VOICE=0; fi
- if [ -x "$BIN/ipc-voice-worker" ] && [ -f "$voice/ENABLED" ] && [ -f "$voice/READY" ]; then
+ if { [ "$embedded" = 1 ] || [ -x "$BIN/ipc-voice-worker" ]; } && [ -f "$voice/ENABLED" ] && [ -f "$voice/READY" ]; then
   [ "$(stat -c '%u:%a' "$voice")" = 0:700 ] && [ ! -L "$voice" ]
   [ "$(cat "$voice/ENABLED")" = cpu16k-v1 ]
   if [ ! -f "$voice/voice.conf" ] || [ -L "$voice/voice.conf" ] ||
@@ -120,8 +128,13 @@ start() {
    chmod 600 "$voice_runtime/luvox-init.json"
    export LUVOX_INIT_FILE="$voice_runtime/luvox-init.json"
   fi
-  "$BIN/ipc-voice-worker" --check-config >/dev/null || return 1
-  export LUMI_MODULE_VOICE=1 LUMI_VOICE_BIN=$BIN/lumi-voice-riscv
+  if [ "$embedded" = 1 ]; then
+   "$BIN/ipc-stream-core" --check-voice-config >/dev/null || return 1
+  else
+   "$BIN/ipc-voice-worker" --check-config >/dev/null || return 1
+   export LUMI_VOICE_BIN=$BIN/lumi-voice-riscv
+  fi
+  export LUMI_MODULE_VOICE=1
   export LUMI_VOICE_DIR="$voice_runtime" LUMI_VOICE_MODEL="$voice_runtime/model.tflite"
  fi
  # Keep the lightweight recorder alive without a card: it owns hotplug/format.
@@ -130,7 +143,9 @@ start() {
  sd_mount=$(awk '($2 == "/mnt/mmcblk0p1" || $2 == "/mnt/mmcblk0") && $1 ~ /^\/dev\/mmcblk0(p1)?$/ {print $2; exit}' /proc/mounts)
  export LUMI_RECORDING_DIR="${sd_mount:-/mnt/mmcblk0p1}/lumi/recordings"
  if [ -e /tmp/lumi-dev-active.json ]; then export LUMI_RECORDING_DIR="${sd_mount:-/mnt/mmcblk0p1}/lumi-dev-recordings"; fi
- if [ -x "$BIN/ipc-stream-recorder" ]; then
+ if [ "$embedded" = 1 ]; then
+  export LUMI_MODULE_RECORDING=1
+ elif [ -x "$BIN/ipc-stream-recorder" ]; then
   export LUMI_RECORDER_BIN=$BIN/ipc-stream-recorder LUMI_MODULE_RECORDING=1
  fi
  if [ "$LUMI_MODULE_PTZ" = 1 ]; then
