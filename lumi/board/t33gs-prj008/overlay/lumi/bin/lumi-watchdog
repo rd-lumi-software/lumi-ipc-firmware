@@ -5,8 +5,19 @@ set -eu
 
 WDT_DEV="${LUMI_WDT_DEV:-/dev/watchdog}"
 INHIBIT="${LUMI_WDT_INHIBIT:-/tmp/lumi-watchdog.disabled}"
-INTERVAL="${LUMI_WDT_INTERVAL:-10}"
-TIMEOUT="${LUMI_WDT_TIMEOUT:-30}"
+# inittab also runs after failed boot preparation. Keep feeding in that case.
+INTERVAL=10
+TIMEOUT=30
+settings=/tmp/lumi-watchdog.seconds
+if [ -f "$settings" ] && [ ! -L "$settings" ] && read -r feed timeout < "$settings"; then
+    case "$feed:$timeout" in
+        [1-9]:[12][0-9]|[1-9]:30|10:30)
+            if [ "$((feed * 3))" -le "$timeout" ]; then
+                INTERVAL=$feed
+                TIMEOUT=$timeout
+            fi ;;
+    esac
+fi
 
 if [ -e "$INHIBIT" ]; then
 	logger -t lumi-watchdog "hardware watchdog inhibited by $INHIBIT" 2>/dev/null || true

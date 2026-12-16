@@ -14,6 +14,7 @@
     "relay": true
   },
   "video": {
+    "separate_worker_intra_budget_percent": 50,
     "fs0": {
       "width": 2560,
       "height": 1440,
@@ -37,23 +38,167 @@
     }
   },
   "defaults": {
-    "generation": 0,
-    "camera_name": "lumi",
-    "utc_offset_minutes": 420,
-    "stream_enabled": true,
-    "audio_capture_enabled": true,
-    "talkback_enabled": true,
+    "schema_version": 2,
+    "system": {
+      "camera_name": "lumi",
+      "utc_offset_minutes": 420,
+      "generation": 0,
+      "led_stealth": false,
+      "http_lan": true,
+      "reset_hold_ms": 5000,
+      "gateway_workers": 1
+    },
+    "video": {
+      "fps": 25,
+      "gop": 25,
+      "h264_intra_budget_percent": 35,
+      "max_exposure_lines": 909,
+      "sharpness": 140,
+      "sinter_ratio": 112,
+      "temper_ratio": 128,
+      "enabled": true,
+      "capture_keepalive": true,
+      "idle_poll_ms": 8
+    },
+    "audio": {
+      "capture_enabled": true,
+      "talkback_enabled": true,
+      "speaker_volume": 80,
+      "mic_gain": 75,
+      "mic_muted": false
+    },
+    "image": {
+      "flip_horizontal": false,
+      "flip_vertical": false,
+      "night_vision": "ir",
+      "isp_running_mode": "day"
+    },
+    "ai": {
+      "enabled": true,
+      "interval_ms": 200,
+      "cpu_limit_percent": 95,
+      "capture_duty_percent": 95,
+      "min_available_kib": 16384,
+      "retry_max_ms": 3000,
+      "nice": 10,
+      "view_subnet": null,
+      "port": 18089,
+      "box_score_percent": 35
+    },
+    "voice": {
+      "goal_ms": 320,
+      "capacity_ms": 320,
+      "prefill_ms": 120,
+      "tail_wait_ms": 80,
+      "report_interval_ms": 10,
+      "interrupt": false,
+      "wake_threshold": 0.9
+    },
+    "webrtc": {
+      "pacing_bps": 32000000,
+      "bitrate_profiles_kbps": [
+        4096,
+        2000,
+        1500,
+        1000
+      ],
+      "nack_cache_packets": 512,
+      "preserve_source_fps": false,
+      "idle_profile": "minimum",
+      "adaptive": true,
+      "remb_adaptive": true,
+      "fixed_bitrate_kbps": 1000,
+      "disconnect_constrained": true,
+      "http_bind": "127.0.0.1:8080",
+      "h264_profile": "profile-level-id=4d4032;packetization-mode=1;level-asymmetry-allowed=1",
+      "stream_path": "/main",
+      "max_viewers": 5
+    },
+    "rtsp": {
+      "lan": true,
+      "port": 18554
+    },
     "recording": {
-      "mode": "continuous",
       "stream": "main",
       "schedule": [],
+      "mode": "continuous",
       "segment_seconds": 300,
       "pre_event_seconds": 10,
       "post_event_seconds": 20,
       "prebuffer_bytes": 4194304,
       "quota_mode": "auto",
       "quota_bytes": 2147483648,
-      "audio_enabled": true
+      "audio_enabled": true,
+      "hourly": null,
+      "query_workers": 1,
+      "read_isolation": true
+    },
+    "ptz": {
+      "invert_pan": false,
+      "invert_tilt": false,
+      "auto_home_on_boot": true,
+      "motor_max_rate": 100,
+      "home_sweep_ms": 6000,
+      "pan_range": null,
+      "tilt_range": null
+    },
+    "automation": {
+      "observation_only": false,
+      "adaptive_fps": false,
+      "auto_day_night": false,
+      "idle_rate": {
+        "fps": 2,
+        "bitrate_kbps": 256
+      },
+      "static_ms": 30000,
+      "active_hold_ms": 20000,
+      "observation_ttl_ms": 1000,
+      "motion_threshold": 100,
+      "exposure": null,
+      "dark_dwell_ms": 5000,
+      "bright_dwell_ms": 15000,
+      "cooldown_ms": 60000,
+      "settling_ms": 3000
+    },
+    "guard": {
+      "version": 1,
+      "watchdog": {
+        "feed_ms": 10000,
+        "timeout_ms": 30000
+      },
+      "health": {
+        "report_ms": 1000,
+        "suspect_ms": 5000,
+        "fault_ms": 15000,
+        "startup_ms": 30000,
+        "stop_ms": 10000
+      },
+      "optional_restart": {
+        "window_s": 300,
+        "delays_s": [
+          1,
+          2,
+          4,
+          8,
+          16
+        ]
+      },
+      "recovery": {
+        "max_reboots": 2,
+        "healthy_reset_s": 1800
+      }
+    },
+    "relay": {
+      "rust_log": "info",
+      "connector_protocol": "quic",
+      "server_list_endpoints": "https://api-storage-staging.gofa.vn/relay-cloud/staging/hc/app.txt",
+      "https_dest": "127.0.0.1:8443",
+      "rtsp_dest": "auto",
+      "rtsps_dest": "127.0.0.1:18555",
+      "forward_addr": "127.0.0.1:10000",
+      "top_q_select": 5,
+      "route_tick": 300,
+      "enable_reroute": true
     },
     "modules": {
       "ptz": true,
@@ -63,31 +208,14 @@
       "connectivity": true,
       "relay": true
     },
-    "connectors": {
-      "p2p": {
-        "P2P_HTTP_BIND": "127.0.0.1:8080",
-        "P2P_RTSP_PORT": "18554",
-        "P2P_RTSP_PATH": "/main",
-        "P2P_RTSP_WIDTH": "2560",
-        "P2P_RTSP_HEIGHT": "1440",
-        "P2P_RTSP_FPS": "25",
-        "P2P_MAX_VIEWERS": "5",
-        "P2P_H264_PROFILE": "profile-level-id=4d4032;packetization-mode=1;level-asymmetry-allowed=1"
-      },
-      "relay": {
-        "RUST_LOG": "info",
-        "CONNECTOR_PROTOCOL": "quic",
-        "SERVER_LIST_ENDPOINTS": "https://api-storage-staging.gofa.vn/relay-cloud/staging/hc/app.txt",
-        "HTTP_DEST": "127.0.0.1:18080",
-        "HTTPS_DEST": "127.0.0.1:8443",
-        "RTSP_DEST": "auto",
-        "RTSPS_DEST": "127.0.0.1:18555",
-        "FORWARD_ADDR": "127.0.0.1:10000",
-        "TOP_Q_SELECT": "5",
-        "ROUTE_TICK": "300",
-        "ENABLE_REROUTE": "true",
-        "ALLOW_QUIC_INSECURE": "false"
-      }
+    "diagnostics": {
+      "perf_diagnostics": false,
+      "snapshot_timing": true
     }
+  },
+  "board_defaults": {
+    "bitstream_profile": "compact1",
+    "allow_zero_pixfmt": true,
+    "shared_fs2_side": 320
   }
 }

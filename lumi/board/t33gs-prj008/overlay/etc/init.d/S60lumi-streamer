@@ -13,6 +13,7 @@ STARTED=/tmp/lumi-runtime.started
 ARMED=/run/lumi-runtime.armed
 INHIBIT=/run/lumi-runtime.stopped
 RELAY_INIT=$BIN/lumi-t33gs-relay-agent
+managed() { [ -f "$BIN/guard-manager-v1" ]; }
 
 lock() {
  mkdir -p /var/run
@@ -32,7 +33,12 @@ running() { [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
 start() {
  if running; then echo 'Lumi runtime already running'; return 0; fi
  if [ -e "$INHIBIT" ] || [ -e "$STARTED" ]; then echo 'Lumi runtime requires reboot before reopening IMP' >&2; return 1; fi
- [ -x "$BIN/ipc-stream-supervisor" ] && [ -x "$BIN/lumi-config" ]
+ [ -x "$BIN/lumi-config" ]
+ if managed; then
+  [ -x "$BIN/lumi-guard" ] && [ -f "$BIN/embedded-workers-v1" ] || return 1
+ else
+  [ -x "$BIN/ipc-stream-supervisor" ]
+ fi
  mountpoint -q /overlay
  mkdir -p "$LOG_DIR"
  tries=0; wlan_ip=''
@@ -46,31 +52,11 @@ start() {
  # partially mounted candidate or rejected configuration during this boot.
  cat /proc/sys/kernel/random/boot_id > "$STARTED"
  config_root=$($BIN/lumi-config dev-wait "$PROFILE" /overlay /tmp)
- # Once migrated, live runtime config owns boot defaults; root snapshot is recovery only.
- if [ "$config_root" = /overlay ] && [ -f /overlay/lumi-gateway/config.json ]; then
-  [ ! -L /overlay/lumi-gateway ] && [ ! -L /overlay/lumi-gateway/config.json ]
-  [ ! -L /overlay/config.json ]
-  cp /overlay/lumi-gateway/config.json /overlay/config.json
-  chown 0:0 /overlay/config.json; chmod 600 /overlay/config.json
- fi
  $BIN/lumi-config init "$PROFILE" "$config_root" /tmp
  set -a
  . /tmp/lumi-boot.env
  set +a
- # Owner-selected PRJ008 image profile, qualified by bounded .100 trials.
- # Keep OEM bins/neutral image controls; apply only the selected ISP overrides.
- export T33GS_ISP_TUNING=0 T33GS_ISP_MAX_EXPOSURE_LINES=909
- export T33GS_ISP_TRIAL_SHARPNESS=140 T33GS_ISP_NR_TRIAL=1
- export T33GS_ISP_SINTER_RATIO=112 T33GS_ISP_TEMPER_RATIO=128
- # Shared runtime profile qualified on .171 and .241; keep it in the image.
- export T33GS_H264_INTRA_BUDGET_PERCENT=50
- export T33GS_SHARED_AI_ZERO_PIXFMT=1 T33GS_BITSTREAM_PROFILE=compact1
- export T33GS_MAIN_CODEC=h264 T33GS_SECOND_CODEC=h264 T33GS_SECOND_STREAM=1
- export LUMI_P2P_STREAM_ID=0 P2P_PROFILE_BITRATES_KBPS=4096,2000,1500,1000
- export LUMI_WORK_PROFILE=0 LUMI_PERF_DIAGNOSTICS=0
- export LUMI_HTTP_ADDR=0.0.0.0:18080
- # Keep listener valid through DHCP changes without reopening the camera owner.
- export LUMI_RTSP_ADDR=0.0.0.0:18554
+ : "${LUMI_HTTP_ADDR:?}" "${LUMI_RTSP_ADDR:?}" "${LUMI_MOTOR_MAX_RATE:?}"
  if [ -f /lumi/aes-dma.required ]; then
   "$BIN/lumi-aes-dma-init" || { echo 'AES DMA startup failed; no software fallback' >&2; return 1; }
  fi
@@ -99,6 +85,10 @@ start() {
    echo 'Lumi voice: invalid shell syntax in voice.conf' >&2; return 1;
   }
   . "$voice/voice.conf"
+  # Legacy provisioning may export tuning. Reapply the validated JSON values.
+  set -a
+  . /tmp/lumi-boot.env
+  set +a
   mkdir -p "$voice_runtime"
   chmod 700 "$voice_runtime"
   for name in ENABLED READY model.tflite; do
@@ -149,7 +139,7 @@ start() {
   export LUMI_RECORDER_BIN=$BIN/ipc-stream-recorder LUMI_MODULE_RECORDING=1
  fi
  if [ "$LUMI_MODULE_PTZ" = 1 ]; then
-  [ -c /dev/motor ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_motor.ko" max_rate_halfsteps_per_second="${LUMI_MOTOR_MAX_RATE:-100}"
+  [ -c /dev/motor ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_motor.ko" max_rate_halfsteps_per_second="$LUMI_MOTOR_MAX_RATE"
   chmod 600 /dev/motor
  fi
  [ -f /var/run/lumi-firewall.ready ] || { echo 'Lumi firewall not ready' >&2; return 1; }
@@ -157,13 +147,28 @@ start() {
  . /tmp/lumi-gateway.env
  export LUMI_CONFIG_PATH
  rm -f "$READY"
- "$BIN/ipc-stream-supervisor" >> "$LOG_DIR/lumi-streamer.log" 2>&1 &
+ if managed; then
+  if [ "$LUMI_MODULE_VOICE" = 1 ]; then
+   "$BIN/lumi-config" runtime voice-check
+   export LUMI_VOICE_PCM=1 LUMI_WAKE_BACKEND=riscv LUMI_RISCV_IMAGE=/lumi/firmware/wake.rvpack
+   unset LUMI_RISCV_MEM_FD LUMI_VOICE_PCM_TRIAL LUMI_VOICE_PCM_TIMING
+   [ -c /dev/lumi-riscv-mem ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_riscv_mem.ko" ||
+    echo 'component=voice state=degraded reason=mcu_module_unavailable' >&2
+  fi
+  : "${LUMI_GUARD_STARTUP_MS:?}" "${LUMI_GUARD_STOP_MS:?}" "${LUMI_GUARD_MAX_REBOOTS:?}" "${LUMI_GUARD_HEALTHY_RESET_S:?}"
+  : > "$ARMED"
+  "$BIN/lumi-guard" --manage >> "$LOG_DIR/lumi-streamer.log" 2>&1 &
+ else
+  "$BIN/ipc-stream-supervisor" >> "$LOG_DIR/lumi-streamer.log" 2>&1 &
+ fi
  pid=$!; echo "$pid" > "$PIDFILE"
  tries=0
- while [ "$tries" -lt 30 ]; do
+ startup_s=30
+ if managed; then startup_s=$(( (LUMI_GUARD_STARTUP_MS+999)/1000+6 )); fi
+ while [ "$tries" -lt "$startup_s" ]; do
   if [ -f "$READY" ] && kill -0 "$pid" 2>/dev/null; then
    : > "$ARMED"
-   if [ "$LUMI_MODULE_RELAY" = 1 ]; then
+   if ! managed && [ "$LUMI_MODULE_RELAY" = 1 ]; then
     if [ -s "$LUMI_RELAY_KEY" ]; then "$RELAY_INIT" start >> "$LOG_DIR/lumi-relay.log" 2>&1 || echo 'Lumi relay startup failed' >&2
     else echo 'Lumi relay waiting for device identity'; fi
    fi
@@ -189,6 +194,19 @@ signal_runtime_children() {
  return "$found"
 }
 stop() {
+ if managed; then
+  # The stop latch is consumed by Guard. Never signal a recycled PID.
+  tries=0
+  if [ -r /tmp/lumi-boot.env ]; then . /tmp/lumi-boot.env; fi
+  stop_s=$(( (${LUMI_GUARD_STOP_MS:-60000}*2+999)/1000+12 ))
+  while running && [ "/proc/$(cat "$PIDFILE")/exe" -ef "$BIN/lumi-guard" ]; do
+   [ "$tries" -lt "$stop_s" ] || return 1
+   sleep 1
+   tries=$((tries+1))
+  done
+  rm -f "$PIDFILE" "$READY"
+  return 0
+ fi
  "$RELAY_INIT" stop || true
  if running; then
   pid=$(cat "$PIDFILE"); kill -TERM "$pid"

@@ -12,6 +12,8 @@ REQUESTED="/run/lumi-runtime.reboot-requested"
 RECOVERY="/overlay/lumi-runtime-recovery"
 OTA_LOCK="/tmp/sysupgrade.lock"
 STREAMER_BIN="/lumi/bin/ipc-stream-supervisor"
+managed() { [ -f /lumi/bin/guard-manager-v1 ]; }
+if managed; then STREAMER_BIN=/lumi/bin/lumi-guard; fi
 RELAY_INIT="/lumi/bin/lumi-t33gs-relay-agent"
 RELAY_CONFIG="/tmp/lumi-relay.env"
 RELAY_KEY="/overlay/relay-key.json"
@@ -101,7 +103,10 @@ recover() {
 	recovery_inhibited && return 0
 	streamer_running && return 0
 	: > "$REQUESTED" || return 1
-	if ! read_recovery || [ "$attempts" -ge 2 ]; then
+	limit=2
+	if managed; then limit=${LUMI_GUARD_MAX_REBOOTS:-0}; fi
+	case "$limit" in 0|1|2) ;; *) return 1 ;; esac
+	if ! read_recovery || [ "$attempts" -ge "$limit" ]; then
 		logger -t "$NAME" "reboot suppressed: recovery budget exhausted or unreadable"
 		return 0
 	fi
@@ -112,7 +117,7 @@ recover() {
 		return 1
 	fi
 	recovery_inhibited && return 0
-	logger -t "$NAME" "requesting orderly reboot: supervisor exited (attempt $((attempts + 1))/2)"
+	logger -t "$NAME" "requesting orderly reboot: supervisor exited (attempt $((attempts + 1))/$limit)"
 	reboot
 }
 
@@ -144,7 +149,7 @@ watch() {
 			IFS=' ' read -r uptime ignored < /proc/uptime
 			now=${uptime%%.*}
 			healthy_since=${healthy_since:-$now}
-			if [ "$budget_checked" = 0 ] && [ "$((now - healthy_since))" -ge 1800 ]; then
+			if [ "$budget_checked" = 0 ] && [ "$((now - healthy_since))" -ge "${LUMI_GUARD_HEALTHY_RESET_S:-1800}" ]; then
 				budget_checked=1
 				if read_recovery && [ "$attempts" -gt 0 ]; then
 					write_recovery 0 "$last_boot" "$reason" ||
@@ -171,7 +176,7 @@ watch() {
 			elif [ -n "$last_ip" ] && [ "$current_ip" != "$last_ip" ]; then
 				echo "Lumi DHCP changed; media owner retained"
 			fi
-			if [ "${LUMI_MODULE_RELAY:-0}" = 1 ] && streamer_running && [ -x "$RELAY_INIT" ] && [ -s "$RELAY_CONFIG" ] && [ -s "$RELAY_KEY" ] && ! relay_running; then
+			if ! managed && [ "${LUMI_MODULE_RELAY:-0}" = 1 ] && streamer_running && [ -x "$RELAY_INIT" ] && [ -s "$RELAY_CONFIG" ] && [ -s "$RELAY_KEY" ] && ! relay_running; then
 				"$RELAY_INIT" start
 			fi
 		elif streamer_running; then

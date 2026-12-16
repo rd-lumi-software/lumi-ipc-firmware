@@ -161,6 +161,7 @@ class PipelineTests(unittest.TestCase):
         uid = os.getuid()
         voice = (voice
                  .replace('voice=/overlay/lumi-voice', 'voice="$1/overlay"')
+                 .replace('/tmp/lumi-boot.env', '"$1/lumi-boot.env"')
                  .replace('voice_defaults=/lumi', 'voice_defaults="$1/defaults"')
                  .replace('voice_runtime=/tmp/lumi-voice', 'voice_runtime="$1/runtime"')
                  .replace('= 0:700', f'= {uid}:700')
@@ -173,7 +174,9 @@ class PipelineTests(unittest.TestCase):
             (ov / 'ENABLED').write_text('cpu16k-v1\n')
             (ov / 'READY').write_text('ready\n')
             (ov / 'model.tflite').write_bytes(b'model')
-            (ov / 'voice.conf').write_text('export LUVOX_TOKEN_URL=https://voice.example/token\n')
+            (ov / 'voice.conf').write_text(
+                'export LUVOX_TOKEN_URL=https://voice.example/token\nexport LUVOX_PREFILL_MS=60\n')
+            (root / 'lumi-boot.env').write_text("LUVOX_PREFILL_MS='120'\n")
             for name in ('ENABLED', 'READY', 'model.tflite', 'voice.conf'):
                 (ov / name).chmod(0o600)
             defaults = root / 'defaults'
@@ -183,7 +186,10 @@ class PipelineTests(unittest.TestCase):
             bin_dir = root / 'bin'
             bin_dir.mkdir()
             worker = bin_dir / 'ipc-voice-worker'
-            worker.write_text('#!/bin/sh\n[ "$1" = --check-config ] && [ -f "$LUVOX_INIT_FILE" ] && printf "%s" "$LUVOX_INIT_FILE" > "$CHECK_OUT"\n')
+            worker.write_text(
+                '#!/bin/sh\n[ "$1" = --check-config ] && [ -f "$LUVOX_INIT_FILE" ] && '
+                '[ "$LUVOX_TOKEN_URL" = https://voice.example/token ] && '
+                '[ "$LUVOX_PREFILL_MS" = 120 ] && printf "%s" "$LUVOX_INIT_FILE" > "$CHECK_OUT"\n')
             worker.chmod(0o755)
             code = f'set -eu\nBIN="{bin_dir}"\nexport CHECK_OUT="{root}/checked"\n' + voice
             subprocess.run(['/bin/sh', '-c', code, 'voice-defaults', str(root)], check=True)

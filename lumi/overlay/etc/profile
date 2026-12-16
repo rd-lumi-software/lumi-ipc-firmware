@@ -49,7 +49,9 @@ set_fullname() {
 }
 
 show_config() {
-	if [ -f /overlay/config.json ]; then
+	if [ -f /overlay/lumi-gateway/config.json ]; then
+		cat /overlay/lumi-gateway/config.json
+	elif [ -f /overlay/config.json ]; then
 		cat /overlay/config.json
 	elif [ -f /etc/streamer.yaml ]; then
 		cat /etc/streamer.yaml

@@ -15,6 +15,17 @@ S50="$ROOT/lumi/board/t33gs-prj008/overlay/etc/init.d/S50dropbear"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# Exercise only the settings reader. Never open the host watchdog.
+sed -e 's|^settings=.*|settings=$1|' -e '/^if .*INHIBIT/,$d' "$WDT" > "$TMP/read-watchdog"
+echo 'echo "$INTERVAL $TIMEOUT"' >> "$TMP/read-watchdog"
+[[ $(sh "$TMP/read-watchdog" "$TMP/seconds") == '10 30' ]]
+echo '5 20' > "$TMP/seconds"
+[[ $(sh "$TMP/read-watchdog" "$TMP/seconds") == '5 20' ]]
+for bad in '10 20' '0 30' '1 99' 'x 30' '2 20 extra'; do
+  echo "$bad" > "$TMP/seconds"
+  [[ $(sh "$TMP/read-watchdog" "$TMP/seconds") == '10 30' ]]
+done
+
 # Test factory reset dry-run and OTA lock refusal.
 mkdir -p "$TMP/overlay/lumi-gateway" "$TMP/overlay/dropbear" "$TMP/overlay/lumi-voice"
 touch "$TMP/overlay/config.json" "$TMP/overlay/relay-key.json" "$TMP/overlay/network.env"
