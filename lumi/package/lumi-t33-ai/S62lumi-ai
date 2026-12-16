@@ -1,0 +1,65 @@
+#!/bin/sh
+# Optional independent worker. Startup failure must leave streaming untouched.
+set -eu
+umask 077
+app=/lumi/ai
+exe=$app/bin/lumi-ai-detect
+pid=/run/lumi-ai.pid
+ready=/run/lumi-ai.ready
+running() {
+    # S34 bind-mounts the executable from tmpfs. /proc may report its
+    # original path, so compare the underlying inode instead.
+    [ -s "$pid" ] && [ "/proc/$(cat "$pid")/exe" -ef "$exe" ]
+}
+if [ -f /lumi/bin/guard-manager-v1 ]; then
+    case "${1:-}" in
+        start|stop) exit 0 ;;
+        restart) exit 1 ;;
+        status) running && [ -f "$ready" ] && [ -f /tmp/lumi-supervisor.ready ]; exit $? ;;
+    esac
+fi
+case "${1:-}" in
+    start|guard-run)
+        if [ "$1" = start ]; then running && exit 0; fi
+        [ -r /tmp/lumi-boot.env ] || exit 0
+        unset LUMI_AI_VIEW_SUBNET
+        set -a
+        . /tmp/lumi-boot.env
+        set +a
+        [ "${LUMI_AI_ENABLED:-0}" = 1 ] || exit 0
+        [ -c /dev/ingenic-npu ] && [ -S /tmp/lumi-core-control.sock ] || exit 0
+        [ -f /tmp/lumi-supervisor.ready ] || exit 0
+        model=$app/model/yolov5s_person_fqat_nv12_320_t33_uclibc.mgk
+        [ -f "$model" ] && [ ! -L "$model" ] || exit 1
+        read -r digest source_path < "$app/model.sha256"
+        [ "$source_path" = "$model" ] || exit 1
+        sha256sum -c "$app/model.sha256" || exit 1
+        mkdir -p /tmp/lumi-ai-uclibc-runtime
+        ln -sfn /lumi/lib/ld-uClibc.so.0 /tmp/lumi-ai-uclibc-runtime/ld-uClibc.so.0
+        export LD_LIBRARY_PATH="$app/lib:/lumi/lib"
+        export LUMI_AI_LOOPBACK_ONLY=1 LUMI_AI_RULE_ENABLE=0
+        if [ -n "${LUMI_AI_VIEW_SUBNET:-}" ]; then
+            export LUMI_AI_LOOPBACK_ONLY=0 LUMI_AI_VIEW_SUBNET
+        fi
+        rm -f "$ready"
+        if [ "$1" = guard-run ]; then
+            [ -f /lumi/bin/guard-manager-v1 ] && [ -n "${LUMI_GUARD_SOCKET:-}" ] || exit 1
+            echo "$$" >"$pid"
+            exec nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready"
+        fi
+        # Leave runnable video and audio threads ahead of AI on the single CPU.
+        nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready" </dev/null >/tmp/lumi-ai.log 2>&1 &
+        echo $! > "$pid"
+        ;;
+    stop)
+        if running; then
+            kill -TERM "$(cat "$pid")"
+            for i in 1 2 3 4 5 6; do running || break; sleep 1; done
+            if running; then exit 1; fi
+        fi
+        rm -f "$pid" "$ready"
+        ;;
+    restart) "$0" stop && "$0" start ;;
+    status) running && [ -f "$ready" ] || exit 1 ;;
+    *) echo "Usage: $0 start|stop|restart|status" >&2; exit 2 ;;
+esac

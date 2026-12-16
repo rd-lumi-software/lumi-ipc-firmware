@@ -1,0 +1,16 @@
+#!/bin/sh
+# Prepare the embedded executable before S35board invokes lumi-config.
+set -eu
+[ "${1:-}" = start ] || exit 0
+umask 077
+bin=/lumi/bin
+ram=/run/lumi-embedded
+test -f "$bin/embedded-workers-v1"
+test -f "$bin/ipc-stream-core.xz"
+grep -q ' /run tmpfs ' /proc/mounts
+mkdir -m 700 "$ram"
+cd "$ram"
+xzcat "$bin/ipc-stream-core.xz" >ipc-stream-core
+sha256sum -c "$bin/ipc-stream-core.sha256"
+chmod 755 ipc-stream-core
+mount --bind "$ram/ipc-stream-core" "$bin/ipc-stream-core"

@@ -22,5 +22,14 @@ config BR2_PACKAGE_LUMI_T33_VOICE
 	depends on BR2_PACKAGE_LUMI_T33_RUNTIME
 	default y
 
+config BR2_PACKAGE_LUMI_T33_AI
+	bool "Lumi T33 YOLOv5s Person 320 (experimental)"
+	depends on BR2_PACKAGE_LUMI_T33_RUNTIME
+	help
+	  Install the independent TNPU application from LUMI_T33_AI_BUNDLE.
+	  Includes the verified Person 320 MGK in the immutable rootfs.
+	  Requires a shared FS2 producer and enough space in the rootfs slot.
+	  Leave disabled for production images until board qualification.
+
 config BR2_PACKAGE_LUMI_T33_UBOOT
 	bool

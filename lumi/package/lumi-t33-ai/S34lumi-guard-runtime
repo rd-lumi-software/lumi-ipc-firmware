@@ -1,0 +1,18 @@
+#!/bin/sh
+# Phase 3 trial only. Stage and verify all executables before publishing Core.
+set -eu
+[ "${1:-}" = start ] || exit 0
+umask 077
+bin=/lumi/bin
+ram=/run/lumi-embedded
+test -f "$bin/guard-manager-v1"
+test -f "$bin/embedded-workers-v1"
+grep -q ' /run tmpfs ' /proc/mounts
+mkdir -m 700 "$ram"
+cd "$ram"
+xzcat "$bin/runtime.tar.xz" | tar -xf - ipc-stream-core lumi-ai-detect relay-agent.t33gs
+sha256sum -c "$bin/runtime.sha256"
+chmod 755 ipc-stream-core lumi-ai-detect relay-agent.t33gs
+mount --bind "$ram/lumi-ai-detect" /lumi/ai/bin/lumi-ai-detect
+mount --bind "$ram/relay-agent.t33gs" "$bin/relay-agent.t33gs"
+mount --bind "$ram/ipc-stream-core" "$bin/ipc-stream-core"
