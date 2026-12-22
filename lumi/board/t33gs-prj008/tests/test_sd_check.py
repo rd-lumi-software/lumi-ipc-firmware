@@ -11,11 +11,13 @@ HELPER = Path(__file__).resolve().parents[1] / 'overlay/lumi/bin/lumi-sd-check'
 class StorageCheck(unittest.TestCase):
     def scenario(self, codes='0', *, busy=False, unmount_fail=False,
                  wrong_mount=False, changed=False, no_tool=False, action='start',
-                 card=True, recorder_busy=False):
+                 card=True, recorder_busy=False, core_busy=False, sectors=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root/'sys/mmcblk0/device').mkdir(parents=True)
             (root/'sys/mmcblk0/device/cid').write_text('card-A\n')
+            if sectors is not None:
+                (root/'sys/mmcblk0/size').write_text(f'{sectors}\n')
             (root/'dev').mkdir()
             if card:
                 (root/'dev/mmcblk0p1').touch()
@@ -45,7 +47,12 @@ mkdir() {
 stat() { printf 'b3 1\\n'; }
 pidof() {
  [ "${BUSY:-0}" = 1 ] && return 0
- [ "${RECORDER_BUSY:-0}" = 1 ] && [ "$1" = ipc-stream-recorder ] && return 0
+ if [ "${RECORDER_BUSY:-0}" = 1 ]; then
+  for p in "$@"; do [ "$p" = ipc-stream-recorder ] && return 0; done
+ fi
+ if [ "${CORE_BUSY:-0}" = 1 ]; then
+  for p in "$@"; do [ "$p" = ipc-stream-core ] && return 0; done
+ fi
  return 1
 }
 sleep() { :; }
@@ -64,13 +71,16 @@ main "$ACTION"
             env = dict(os.environ, TEST_ROOT=tmp, HELPER=str(HELPER),
                        PATH=str(root/'bin')+':/usr/bin:/bin', ACTION=action,
                        BUSY=str(int(busy)), RECORDER_BUSY=str(int(recorder_busy)),
+                       CORE_BUSY=str(int(core_busy)),
                        UNMOUNT_FAIL=str(int(unmount_fail)), CHANGE_CARD=str(int(changed)))
             result = subprocess.run(['sh','-c',script],env=env,capture_output=True,text=True,timeout=5)
             events=(root/'events').read_text() if (root/'events').exists() else ''
             status=(root/'run/status').read_text().strip() if (root/'run/status').exists() else ''
+            detail=(root/'run/detail').read_text().strip() if (root/'run/detail').exists() else ''
             if status:
-                self.assertIn(f'component=sd-check state={status} ',
+                self.assertIn(f'component=sd-check state={status} detail={detail}',
                               (root/'log/lumi-sd-check.log').read_text())
+            self.last_detail = detail
             return result.returncode,status,events
 
     def test_clean_card_checked_offline_before_rw(self):
@@ -94,15 +104,24 @@ main "$ACTION"
         self.assertNotIn('mount:-t vfat -o rw',events)
 
     def test_timeout_stays_read_only_without_retry(self):
-        code,status,events=self.scenario('1\n124')
+        code,status,events=self.scenario('1\n124', sectors=60604416)
         self.assertEqual((code,status),(1,'read_only'))
+        self.assertEqual(self.last_detail,'repair-timeout')
         self.assertEqual(events.count('fsck -a'),1)
-        self.assertIn('timeout:30',events)
+        self.assertIn('timeout:120',events)
         self.assertNotIn('mount:-t vfat -o rw',events)
+
+    def test_check_timeout_reports_distinct_detail(self):
+        code,status,events=self.scenario('124', sectors=10000000)
+        self.assertEqual((code,status),(1,'read_only'))
+        self.assertEqual(self.last_detail,'check-timeout')
+        self.assertIn('timeout:60',events)
+        self.assertNotIn('fsck -a',events)
 
     def test_missing_tool_never_admits_rw(self):
         code,status,events=self.scenario(no_tool=True)
         self.assertEqual((code,status),(1,'read_only'))
+        self.assertEqual(self.last_detail,'fsck-missing')
         self.assertIn('mount:-t vfat -o ro',events)
 
     def test_busy_mounted_volume_is_never_repaired(self):
@@ -140,6 +159,11 @@ main "$ACTION"
 
     def test_shutdown_does_not_unmount_a_live_recorder(self):
         code,status,events=self.scenario(action='stop',recorder_busy=True)
+        self.assertEqual((code,status),(1,'busy'))
+        self.assertNotIn('umount:',events)
+
+    def test_shutdown_does_not_unmount_a_live_core(self):
+        code,status,events=self.scenario(action='stop',core_busy=True)
         self.assertEqual((code,status),(1,'busy'))
         self.assertNotIn('umount:',events)
 

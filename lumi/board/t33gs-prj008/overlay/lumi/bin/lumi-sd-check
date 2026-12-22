@@ -10,8 +10,37 @@ is_block() { [ -b "$1" ]; }
 card_id() { cat "$SYS_BLOCK/mmcblk0/device/cid" 2>/dev/null; }
 report() {
  printf '%s\n' "$1" > "$RUN_DIR/status"
+ printf '%s\n' "$2" > "$RUN_DIR/detail"
  printf 'component=sd-check state=%s detail=%s\n' "$1" "$2" >> "$logfile"
  echo "Lumi SD: $1 ($2)"
+}
+is_timeout_rc() { [ "$1" = 124 ] || [ "$1" = 143 ]; }
+fsck_timeout_seconds() {
+ if [ -n "${LUMI_SD_FSCK_TIMEOUT:-}" ]; then
+  echo "$LUMI_SD_FSCK_TIMEOUT"; return 0
+ fi
+ sectors=$(cat "$SYS_BLOCK/mmcblk0/size" 2>/dev/null || echo 0)
+ case "$sectors" in ''|*[!0-9]*) sectors=0 ;; esac
+ # 512-byte sectors: <=16GiB: 60s, <=32GiB: 120s, <=64GiB: 180s, >64GiB: 240s
+ if [ "$sectors" -gt 134217728 ]; then echo 240
+ elif [ "$sectors" -gt 67108864 ]; then echo 180
+ elif [ "$sectors" -gt 33554432 ]; then echo 120
+ else echo 60
+ fi
+}
+run_fsck_pass() {
+ pass_name=$1
+ pass_flag=$2
+ pass_timeout=$(fsck_timeout_seconds)
+ t0=$(date +%s 2>/dev/null || echo 0)
+ timeout "$pass_timeout" fsck.fat "$pass_flag" /proc/self/fd/9 >> "$logfile" 2>&1
+ pass_rc=$?
+ t1=$(date +%s 2>/dev/null || echo 0)
+ elapsed=$((t1 - t0))
+ [ "$elapsed" -ge 0 ] || elapsed=0
+ printf 'component=sd-check pass=%s flag=%s rc=%s timeout_s=%s elapsed_s=%s\n' \
+  "$pass_name" "$pass_flag" "$pass_rc" "$pass_timeout" "$elapsed" >> "$logfile"
+ return "$pass_rc"
 }
 select_volume() {
  [ -d "$SYS_BLOCK/mmcblk0" ] || return 1
@@ -54,29 +83,43 @@ check_start() {
  same_card || { report fault identity-changed; return 1; }
  mkdir -p "$target" || return 1
  verified=no
+ fail_detail=repair-not-verified
  if command -v fsck.fat >/dev/null 2>&1; then
   # Retain a descriptor for the selected device over check and repair.
   if exec 9<>"$device"; then
    if same_card; then
-    timeout 30 fsck.fat -n /proc/self/fd/9 >> "$logfile" 2>&1
+    run_fsck_pass check -n
     checked=$?
     if [ "$checked" = 0 ]; then verified=yes
+    elif is_timeout_rc "$checked"; then
+     fail_detail=check-timeout
     elif [ "$checked" = 1 ]; then
      same_card || { report fault identity-changed; return 1; }
      observe_mounts || return 1
      [ -z "$mounted_points" ] || { report fault mounted-during-check; return 1; }
      report repairing fat-inconsistent
-     timeout 30 fsck.fat -a /proc/self/fd/9 >> "$logfile" 2>&1
+     run_fsck_pass repair -a
      repaired=$?
      # dosfstools exit1 is ambiguous. Only an independent no-write pass
      # with exit0 permits RW; standard fsck bitmask assumptions do not apply.
-     if [ "$repaired" = 0 ] || [ "$repaired" = 1 ]; then
-      if same_card && timeout 30 fsck.fat -n /proc/self/fd/9 >> "$logfile" 2>&1; then verified=yes; fi
+     if is_timeout_rc "$repaired"; then
+      fail_detail=repair-timeout
+     elif [ "$repaired" = 0 ] || [ "$repaired" = 1 ]; then
+      if same_card; then
+       run_fsck_pass verify -n
+       verified_rc=$?
+       if [ "$verified_rc" = 0 ]; then verified=yes
+       elif is_timeout_rc "$verified_rc"; then fail_detail=verify-timeout
+       else fail_detail=verify-failed
+       fi
+      fi
      fi
     fi
    fi
    exec 9>&-
   fi
+ else
+  fail_detail=fsck-missing
  fi
  same_card || { report fault identity-changed; return 1; }
  mode=ro
@@ -85,12 +128,12 @@ check_start() {
   report fault mount-failed; return 1
  fi
  if [ "$verified" = yes ]; then report ready checked-offline; return 0; fi
- report read_only repair-not-verified; return 1
+ report read_only "$fail_detail"; return 1
 }
 check_stop() {
- # rcK stops S60 first. Wait for the bounded recorder finalizer to release SD.
+ # rcK stops S60 first. Wait for the bounded recorder/core finalizer to release SD.
  tries=0
- while pidof ipc-stream-recorder >/dev/null 2>&1; do
+ while pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; do
   [ "$tries" -lt 12 ] || { report busy recorder-not-stopped; return 1; }
   tries=$((tries + 1)); sleep 1
  done

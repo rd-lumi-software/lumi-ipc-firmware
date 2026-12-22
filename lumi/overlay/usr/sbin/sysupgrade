@@ -540,6 +540,26 @@ free_resources() {
 		killall -q -3 majestic
 		sleep 1
 	fi
+	# Orderly stop Lumi runtime & unmount SD card before flashing/rebooting so
+	# FAT32 does not stay dirty across unconditional reboot.
+	if [ -x /etc/init.d/S61lumi-streamer-watch ]; then
+		/etc/init.d/S61lumi-streamer-watch stop >/dev/null 2>&1 || echo_c 33 "Warning: S61lumi-streamer-watch stop failed"
+		lumi_sd_stopped=1
+	fi
+	if [ -x /etc/init.d/S60lumi-streamer ]; then
+		/etc/init.d/S60lumi-streamer stop >/dev/null 2>&1 || echo_c 33 "Warning: S60lumi-streamer stop failed"
+		local _wait=0
+		while pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; do
+			[ "$_wait" -lt 20 ] || { echo_c 33 "Warning: streamer still running after 20s"; break; }
+			_wait=$((_wait + 1))
+			sleep 1
+		done
+		lumi_sd_stopped=1
+	fi
+	if [ -x /etc/init.d/S55lumi-storage ]; then
+		/etc/init.d/S55lumi-storage stop >/dev/null 2>&1 || echo_c 33 "Warning: S55lumi-storage stop failed"
+		lumi_sd_stopped=1
+	fi
 	/etc/init.d/S99rc.local stop
 	/etc/init.d/S60crond stop
 	/etc/init.d/S49ntpd stop
@@ -607,6 +627,11 @@ restore_resources() {
 	for s in S01syslogd S02fakehwclock S02klogd S49ntpd S60crond S99rc.local; do
 		[ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1
 	done
+	if [ "1" = "${lumi_sd_stopped:-0}" ]; then
+		for s in S55lumi-storage S60lumi-streamer S61lumi-streamer-watch; do
+			[ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1
+		done
+	fi
 
 	# Retract the warning free_resources sent. Reaching here means the camera
 	# is staying up -- an abort, or a deliberate --no_reboot -- so a collector
@@ -1462,3 +1487,4 @@ if ! enter_ramfs; then
 	ramfs_discard
 fi
 flash_and_reboot
+``
