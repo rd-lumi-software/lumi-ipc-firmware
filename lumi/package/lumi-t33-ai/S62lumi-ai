@@ -21,18 +21,21 @@ fi
 case "${1:-}" in
     start|guard-run)
         if [ "$1" = start ]; then running && exit 0; fi
-        [ -r /tmp/lumi-boot.env ] || exit 0
+        [ -r /tmp/ai.conf ] || exit 0
         unset LUMI_AI_VIEW_SUBNET
         set -a
-        . /tmp/lumi-boot.env
+        . /tmp/ai.conf
         set +a
         [ "${LUMI_AI_ENABLED:-0}" = 1 ] || exit 0
         [ -c /dev/ingenic-npu ] && [ -S /tmp/lumi-core-control.sock ] || exit 0
         [ -f /tmp/lumi-supervisor.ready ] || exit 0
-        model=$app/model/yolov5s_person_fqat_nv12_320_t33_uclibc.mgk
-        [ -f "$model" ] && [ ! -L "$model" ] || exit 1
-        read -r digest source_path < "$app/model.sha256"
-        [ "$source_path" = "$model" ] || exit 1
+        [ -r "$app/model.sha256" ] || exit 1
+        read -r digest model < "$app/model.sha256"
+        [ -n "${model:-}" ] && [ -f "$model" ] && [ ! -L "$model" ] || exit 1
+        case "$model" in
+            "$app"/model/*.mgk) ;;
+            *) exit 1 ;;
+        esac
         sha256sum -c "$app/model.sha256" || exit 1
         mkdir -p /tmp/lumi-ai-uclibc-runtime
         ln -sfn /lumi/lib/ld-uClibc.so.0 /tmp/lumi-ai-uclibc-runtime/ld-uClibc.so.0
@@ -42,13 +45,14 @@ case "${1:-}" in
             export LUMI_AI_LOOPBACK_ONLY=0 LUMI_AI_VIEW_SUBNET
         fi
         rm -f "$ready"
+        mkdir -p /tmp/log
         if [ "$1" = guard-run ]; then
             [ -f /lumi/bin/guard-manager-v1 ] && [ -n "${LUMI_GUARD_SOCKET:-}" ] || exit 1
             echo "$$" >"$pid"
-            exec nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready"
+            exec nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready" </dev/null >>/tmp/log/lumi-ai.log 2>&1
         fi
         # Leave runnable video and audio threads ahead of AI on the single CPU.
-        nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready" </dev/null >/tmp/lumi-ai.log 2>&1 &
+        nice -n "$LUMI_AI_NICE" "$exe" "$model" "$LUMI_AI_PORT" lumi-ai:// "$ready" </dev/null >>/tmp/log/lumi-ai.log 2>&1 &
         echo $! > "$pid"
         ;;
     stop)

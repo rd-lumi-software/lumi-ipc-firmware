@@ -17,7 +17,7 @@ export LUVOX_DEVICE_SECRET=dummy-not-in-config
 export LUVOX_INTERRUPT=true' >"$root/lumi-voice/voice.conf"
 for pass in 1 2; do
  "$bin/lumi-config" init "$profile" "$root" "$root"
- if grep -q 'dummy-not-in-config' "$root/config.json" "$root/lumi-boot.env" "$root/lumi-boot-config.json"; then exit 3; fi
+ if grep -q 'dummy-not-in-config' "$root/config.json" "$root/core.conf" "$root/ai.conf" "$root/lumi-boot-config.json"; then exit 3; fi
  "$bin/lumi-config" validate "$profile" "$root/config.json"
  python3 - "$root/config.json" <<'PYTHON'
 import json, sys
@@ -38,7 +38,7 @@ assert "shared_fs2_side" not in cfg["ai"]
 PYTHON
  set -a
  . "$root/lumi-voice/voice.conf"
- . "$root/lumi-boot.env"
+ . "$root/core.conf"
  set +a
  [ "$LUVOX_BUFFER_GOAL_MS" = 240 ]
  [ "$LUMI_GATEWAY_RUNTIME_WORKERS" = 2 ]

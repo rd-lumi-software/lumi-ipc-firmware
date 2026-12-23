@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
-bundle=$(realpath "${1:?Set LUMI_T33_AI_BUNDLE to the compact Person 320 bundle}")
+bundle=$(realpath "${1:?Set LUMI_T33_AI_BUNDLE to the AI bundle directory}")
 target=${2:?Missing target directory}
 dir=$(dirname "$0")
-model=yolov5s_person_fqat_nv12_320_t33_uclibc.mgk
-hash=2c698035440649984b096129485d9cbc3469d67689d4bfb1e7ec08ab5cf325e8
+read -r model hash < <(python3 - "$bundle/MODEL_MANIFEST.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+manifest = json.loads(Path(sys.argv[1]).read_text())
+entry = manifest.get("active_model")
+if entry is None:
+    live_id = manifest["live_model_id"]
+    entry, = (m for m in manifest["supported_models"] if m["id"] == live_id)
+print(Path(entry["mgk"]["path"]).name, entry["mgk"]["sha256"])
+PY
+)
 (
     cd "$bundle"
     sha256sum -c SHA256SUMS

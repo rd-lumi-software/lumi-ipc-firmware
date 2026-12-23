@@ -70,12 +70,16 @@ same_card() { [ "$(card_id)" = "$cid" ] && is_block "$device"; }
 release_lock() { rm -f "$RUN_DIR/lock/pid"; rmdir "$RUN_DIR/lock" 2>/dev/null || true; }
 check_start() {
  # Manual reruns may not unmount the volume underneath an active runtime.
- if pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; then
+ # During boot background check (LUMI_SD_BOOT_BG=1), allow checking an unmounted card.
+ if [ "${LUMI_SD_BOOT_BG:-0}" != 1 ] && pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; then
   report busy runtime-active; return 1
  fi
  cid=$(card_id); [ -n "$cid" ] || { report fault identity-unavailable; return 1; }
  observe_mounts || return 1
  if [ -n "$mounted_points" ]; then
+  if [ "${LUMI_SD_BOOT_BG:-0}" = 1 ] && pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; then
+   report busy runtime-active; return 1
+  fi
   timeout 10 umount "$target" >> "$logfile" 2>&1 || { report fault unmount-failed; return 1; }
  fi
  observe_mounts || return 1

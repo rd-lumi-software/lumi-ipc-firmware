@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / 'board/t33gs-prj008/overlay/etc/init.d/S61lumi-streamer-watch'
+SCRIPT = Path(__file__).resolve().parents[2] / 'board/t33gs-prj008/overlay/etc/init.d/S63lumi-guard-watch'
 
 
 class GuardRecovery(unittest.TestCase):

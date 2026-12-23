@@ -216,6 +216,6 @@
   "board_defaults": {
     "bitstream_profile": "compact1",
     "allow_zero_pixfmt": true,
-    "shared_fs2_side": 320
+    "shared_fs2_side": 640
   }
 }

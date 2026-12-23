@@ -3,7 +3,7 @@
 NAME="lumi-ipc-streamer-watch"
 LOG_DIR="/tmp/log"
 PIDFILE="/var/run/$NAME.pid"
-STREAMER_INIT="/etc/init.d/S60lumi-streamer"
+STREAMER_INIT="/etc/init.d/S60lumi-guard"
 SUPERVISOR_OWNER="/tmp/supervisor.lock/owner"
 READY="/tmp/lumi-supervisor.ready"
 ARMED="/run/lumi-runtime.armed"
@@ -128,15 +128,17 @@ relay_running() {
 }
 
 watch() {
-	[ ! -r /tmp/lumi-boot.env ] || { set -a; . /tmp/lumi-boot.env; set +a; }
+	[ ! -r /tmp/core.conf ] || { set -a; . /tmp/core.conf; set +a; }
 	trap 'exit 0' HUP INT TERM
 	last_ip=""
 	missed=0
 	healthy_since=
 	budget_checked=0
 	while :; do
-		trim_runtime_log "$LOG_DIR/lumi-streamer.log"
-		trim_runtime_log "$LOG_DIR/$NAME.log"
+		if ! managed; then
+			trim_runtime_log "$LOG_DIR/lumi-streamer.log"
+			trim_runtime_log "$LOG_DIR/$NAME.log"
+		fi
 		if recovery_inhibited; then
 			missed=0
 			healthy_since=
@@ -164,7 +166,7 @@ watch() {
 			missed=0
 			healthy_since=
 		fi
-		[ ! -r /tmp/lumi-boot.env ] || { set -a; . /tmp/lumi-boot.env; set +a; }
+		[ ! -r /tmp/core.conf ] || { set -a; . /tmp/core.conf; set +a; }
 		RELAY_KEY="${LUMI_RELAY_KEY:-/overlay/relay-key.json}"
 		current_ip=$(wlan_ip)
 		if [ ! -x "$STREAMER_BIN" ]; then
@@ -203,4 +205,4 @@ main() {
 	esac
 }
 
-if [ "${0##*/}" = S61lumi-streamer-watch ]; then main "$@"; fi
+if [ "${0##*/}" = S63lumi-guard-watch ]; then main "$@"; fi

@@ -542,12 +542,12 @@ free_resources() {
 	fi
 	# Orderly stop Lumi runtime & unmount SD card before flashing/rebooting so
 	# FAT32 does not stay dirty across unconditional reboot.
-	if [ -x /etc/init.d/S61lumi-streamer-watch ]; then
-		/etc/init.d/S61lumi-streamer-watch stop >/dev/null 2>&1 || echo_c 33 "Warning: S61lumi-streamer-watch stop failed"
+	if [ -x /etc/init.d/S63lumi-guard-watch ]; then
+		/etc/init.d/S63lumi-guard-watch stop >/dev/null 2>&1 || echo_c 33 "Warning: S63lumi-guard-watch stop failed"
 		lumi_sd_stopped=1
 	fi
-	if [ -x /etc/init.d/S60lumi-streamer ]; then
-		/etc/init.d/S60lumi-streamer stop >/dev/null 2>&1 || echo_c 33 "Warning: S60lumi-streamer stop failed"
+	if [ -x /etc/init.d/S60lumi-guard ]; then
+		/etc/init.d/S60lumi-guard stop >/dev/null 2>&1 || echo_c 33 "Warning: S60lumi-guard stop failed"
 		local _wait=0
 		while pidof ipc-stream-core ipc-stream-recorder >/dev/null 2>&1; do
 			[ "$_wait" -lt 20 ] || { echo_c 33 "Warning: streamer still running after 20s"; break; }
@@ -628,7 +628,7 @@ restore_resources() {
 		[ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1
 	done
 	if [ "1" = "${lumi_sd_stopped:-0}" ]; then
-		for s in S55lumi-storage S60lumi-streamer S61lumi-streamer-watch; do
+		for s in S55lumi-storage S60lumi-guard S63lumi-guard-watch; do
 			[ -x /etc/init.d/$s ] && /etc/init.d/$s start >/dev/null 2>&1
 		done
 	fi

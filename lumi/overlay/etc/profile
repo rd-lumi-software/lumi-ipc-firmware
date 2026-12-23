@@ -31,8 +31,8 @@ network() {
 }
 
 streamer() {
-	if [ -x /etc/init.d/S60lumi-streamer ]; then
-		/etc/init.d/S60lumi-streamer "$1"
+	if [ -x /etc/init.d/S60lumi-guard ]; then
+		/etc/init.d/S60lumi-guard "$1"
 	elif [ -x /etc/init.d/S60streamer ]; then
 		/etc/init.d/S60streamer "$1"
 	elif [ -x /etc/init.d/S95lumi-streamer ]; then

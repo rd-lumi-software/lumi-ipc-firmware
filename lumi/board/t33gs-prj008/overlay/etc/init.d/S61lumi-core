@@ -1,0 +1,32 @@
+#!/bin/sh
+# Media core wrapper owned by lumi-guard. Never restarts independently on T33.
+set -eu
+umask 077
+exe=/lumi/bin/ipc-stream-core
+ready=/tmp/lumi-supervisor.ready
+log_dir=/tmp/log
+log=$log_dir/lumi-core.log
+running() {
+    pid=$(pidof ipc-stream-core 2>/dev/null | awk '{print $1}')
+    [ -n "$pid" ] && [ "/proc/$pid/exe" -ef "$exe" ]
+}
+if [ -f /lumi/bin/guard-manager-v1 ]; then
+    case "${1:-}" in
+        start|stop) exit 0 ;;
+        restart) echo 'Reboot required to restart ipc-stream-core' >&2; exit 1 ;;
+        status) running && [ -f "$ready" ]; exit $? ;;
+    esac
+fi
+case "${1:-}" in
+    guard-run)
+        [ -f /lumi/bin/guard-manager-v1 ] && [ -n "${LUMI_GUARD_SOCKET:-}" ] || exit 1
+        [ -r /tmp/core.conf ] || exit 1
+        set -a
+        . /tmp/core.conf
+        set +a
+        mkdir -p "$log_dir"
+        exec "$exe" </dev/null >>"$log" 2>&1
+        ;;
+    status) running && [ -f "$ready" ] || exit 1 ;;
+    *) echo "Usage: $0 guard-run|status" >&2; exit 2 ;;
+esac

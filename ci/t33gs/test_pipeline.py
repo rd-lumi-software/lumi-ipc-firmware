@@ -120,7 +120,7 @@ class PipelineTests(unittest.TestCase):
             self.assertFalse((root / 'receipt').exists())
 
     def test_voice_disabled_boot_ignores_previously_provisioned_voice(self):
-        init = (HERE.parents[1] / 'lumi/board/t33gs-prj008/overlay/etc/init.d/S60lumi-streamer').read_text()
+        init = (HERE.parents[1] / 'lumi/board/t33gs-prj008/overlay/etc/init.d/S60lumi-guard').read_text()
         voice = init[init.index(' voice=/overlay/lumi-voice'):init.index(' # Keep the lightweight recorder')]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -135,7 +135,7 @@ class PipelineTests(unittest.TestCase):
     def test_voice_rootfs_defaults_and_s60_fallback(self):
         import os
         board_overlay = HERE.parents[1] / 'lumi/board/t33gs-prj008/overlay'
-        s60 = board_overlay / 'etc/init.d/S60lumi-streamer'
+        s60 = board_overlay / 'etc/init.d/S60lumi-guard'
         subprocess.run(['/bin/sh', '-n', str(s60)], check=True)
         profile = (board_overlay / 'lumi/webrtc_profile.ini').read_text()
         self.assertIn('[HP]\nHP_enable=true\n', profile)
@@ -161,7 +161,7 @@ class PipelineTests(unittest.TestCase):
         uid = os.getuid()
         voice = (voice
                  .replace('voice=/overlay/lumi-voice', 'voice="$1/overlay"')
-                 .replace('/tmp/lumi-boot.env', '"$1/lumi-boot.env"')
+                 .replace('/tmp/core.conf', '"$1/core.conf"')
                  .replace('voice_defaults=/lumi', 'voice_defaults="$1/defaults"')
                  .replace('voice_runtime=/tmp/lumi-voice', 'voice_runtime="$1/runtime"')
                  .replace('= 0:700', f'= {uid}:700')
@@ -176,7 +176,7 @@ class PipelineTests(unittest.TestCase):
             (ov / 'model.tflite').write_bytes(b'model')
             (ov / 'voice.conf').write_text(
                 'export LUVOX_TOKEN_URL=https://voice.example/token\nexport LUVOX_PREFILL_MS=60\n')
-            (root / 'lumi-boot.env').write_text("LUVOX_PREFILL_MS='120'\n")
+            (root / 'core.conf').write_text("LUVOX_PREFILL_MS='120'\n")
             for name in ('ENABLED', 'READY', 'model.tflite', 'voice.conf'):
                 (ov / name).chmod(0o600)
             defaults = root / 'defaults'
@@ -414,17 +414,17 @@ class PipelineTests(unittest.TestCase):
     def test_updater_accepts_current_map_and_rejects_old_rootfs_layout(self):
         source = (HERE.parents[1] / 'lumi/overlay/usr/sbin/sysupgrade').read_text()
         guard = firmware.adapt_updater(source).split('free_resources() {', 1)[1].split(
-            '/etc/init.d/S61lumi-streamer-watch stop', 1)[0]
+            '/etc/init.d/S63lumi-guard-watch stop', 1)[0]
         with tempfile.TemporaryDirectory() as temp:
             mtd = Path(temp) / 'mtd'
             current = ('dev: size erasesize name\n'
                        'mtd0: 00040000 00008000 "boot"\n'
-                       'mtd1: 00280000 00008000 "kernel"\n'
-                       'mtd2: 00c00000 00008000 "root"\n'
-                       'mtd3: 00138000 00008000 "rootfs_data"\n'
+                       'mtd1: 00208000 00008000 "kernel"\n'
+                       'mtd2: 00d30000 00008000 "root"\n'
+                       'mtd3: 00080000 00008000 "rootfs_data"\n'
                        'mtd4: 00008000 00008000 "env"\n')
             script = 'die() { exit 21; }\n' + guard.replace('/proc/mtd', str(mtd))
-            for layout, code in ((current, 0), (current.replace('00c00000', '00400000'), 21)):
+            for layout, code in ((current, 0), (current.replace('00d30000', '00400000'), 21)):
                 mtd.write_text(layout)
                 result = subprocess.run(['/bin/sh', '-c', script])
                 self.assertEqual(result.returncode, code)
@@ -443,8 +443,8 @@ class PipelineTests(unittest.TestCase):
             image = (out / 'lumi-t33gs-full.bin').read_bytes()
             self.assertEqual(len(image), 16 * 1024 * 1024)
             self.assertEqual(image[0x40000:0x40000 + len(kernel())], kernel())
-            self.assertEqual(image[0x2c0000:0x2c1000], rootfs())
-            self.assertEqual(image[0xec0000:0xff8000], b'\xff' * 0x138000)
+            self.assertEqual(image[0x248000:0x249000], rootfs())
+            self.assertEqual(image[0xf78000:0xff8000], b'\xff' * 0x80000)
             with tarfile.open(out / 'lumi-t33gs-ota.tgz') as tar:
                 self.assertEqual(set(tar.getnames()), {'uImage.t33', 'rootfs.squashfs.t33',
                     'uImage.t33.md5sum', 'rootfs.squashfs.t33.md5sum'})
@@ -463,7 +463,7 @@ class PipelineTests(unittest.TestCase):
                                   (b'uboot', kernel(name=b'Linux--t33'), rootfs()),
                                   (b'x' * 262145, kernel(), rootfs()),
                                   (b'uboot', kernel(), b'not squashfs'),
-                                  (b'uboot', kernel(), rootfs() + bytes(12 * 1024 * 1024))):
+                                  (b'uboot', kernel(), rootfs() + bytes(13504 * 1024))):
             with self.subTest(size=len(root)), tempfile.TemporaryDirectory() as temp:
                 out = Path(temp) / 'artifacts'
                 with self.assertRaises(ValueError):

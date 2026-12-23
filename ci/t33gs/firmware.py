@@ -124,8 +124,8 @@ def adapt_updater(text):
     layout=$(awk 'NR > 1 {print $2, $4}' /proc/mtd)
     expected='@EXPECTED_MTD@'
     [ "$layout" = "$expected" ] || die "Wrong T33gs NOR layout; full-image migration required"
-    /etc/init.d/S61lumi-streamer-watch stop
-    /etc/init.d/S60lumi-streamer stop
+    /etc/init.d/S63lumi-guard-watch stop
+    /etc/init.d/S60lumi-guard stop
 '''),
         ('\tramfs_discard\nfi\nflash_and_reboot',
          '\tramfs_discard\n\tdie "Cannot enter RAM; refusing live-rootfs flashing"\nfi\nflash_and_reboot'),
@@ -164,7 +164,7 @@ def package(uboot, kernel, rootfs, sources, inputs_sha256, output):
         'layout': {'flash_bytes': nor.FLASH_SIZE, 'kernel': nor.KERNEL, 'rootfs': nor.ROOTFS,
                    'environment_offset': nor.ENV_OFFSET, 'board_config': nor.LAYOUT},
         'ota': {'updates': ['kernel', 'rootfs'], 'preserves': ['uboot', 'environment', 'rootfs_data'],
-                'requires': 'Existing T33gs 256k/2560k/12288k/1248k/32k NOR layout'},
+                'requires': 'Existing T33gs 256k/2080k/13504k/512k/32k NOR layout'},
         'files': {name: {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in files.items()},
     }
