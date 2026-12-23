@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-WATCH = Path(__file__).resolve().parents[2] / 'board/t33gs-prj008/overlay/etc/init.d/S61lumi-streamer-watch'
+WATCH = Path(__file__).resolve().parents[2] / 'board/t33gs-prj008/overlay/etc/init.d/S63lumi-guard-watch'
 FUNCTION = WATCH.read_text().split('trim_runtime_log() {', 1)[1].split('\nwlan_ip()', 1)[0]
 FUNCTION = 'trim_runtime_log() {' + FUNCTION
 

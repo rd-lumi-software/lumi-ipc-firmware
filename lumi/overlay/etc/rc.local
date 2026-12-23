@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Keep boot moving while the runtime waits for wlan0 DHCP.
-START=/etc/init.d/S60lumi-streamer
+START=/etc/init.d/S60lumi-guard
 if [ -x "$START" ]; then
 	"$START" start </dev/null >/dev/null 2>&1 &
 fi

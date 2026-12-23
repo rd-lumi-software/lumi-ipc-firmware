@@ -54,7 +54,7 @@ start() {
  config_root=$($BIN/lumi-config dev-wait "$PROFILE" /overlay /tmp)
  $BIN/lumi-config init "$PROFILE" "$config_root" /tmp
  set -a
- . /tmp/lumi-boot.env
+ . /tmp/core.conf
  set +a
  : "${LUMI_HTTP_ADDR:?}" "${LUMI_RTSP_ADDR:?}" "${LUMI_MOTOR_MAX_RATE:?}"
  if [ -f /lumi/aes-dma.required ]; then
@@ -87,7 +87,7 @@ start() {
   . "$voice/voice.conf"
   # Legacy provisioning may export tuning. Reapply the validated JSON values.
   set -a
-  . /tmp/lumi-boot.env
+  . /tmp/core.conf
   set +a
   mkdir -p "$voice_runtime"
   chmod 700 "$voice_runtime"
@@ -157,7 +157,7 @@ start() {
   fi
   : "${LUMI_GUARD_STARTUP_MS:?}" "${LUMI_GUARD_STOP_MS:?}" "${LUMI_GUARD_MAX_REBOOTS:?}" "${LUMI_GUARD_HEALTHY_RESET_S:?}"
   : > "$ARMED"
-  "$BIN/lumi-guard" --manage >> "$LOG_DIR/lumi-streamer.log" 2>&1 &
+  "$BIN/lumi-guard" --manage >> "$LOG_DIR/lumi-guard.log" 2>&1 &
  else
   "$BIN/ipc-stream-supervisor" >> "$LOG_DIR/lumi-streamer.log" 2>&1 &
  fi
@@ -177,7 +177,7 @@ start() {
   kill -0 "$pid" 2>/dev/null || break
   tries=$((tries + 1)); sleep 1
  done
- echo "Lumi runtime failed; inspect $LOG_DIR/lumi-streamer.log; reboot required" >&2
+ echo "Lumi runtime failed; inspect $LOG_DIR/lumi-guard.log; reboot required" >&2
  return 1
 }
 signal_runtime_children() {
@@ -197,7 +197,7 @@ stop() {
  if managed; then
   # The stop latch is consumed by Guard. Never signal a recycled PID.
   tries=0
-  if [ -r /tmp/lumi-boot.env ]; then . /tmp/lumi-boot.env; fi
+  if [ -r /tmp/core.conf ]; then . /tmp/core.conf; fi
   stop_s=$(( (${LUMI_GUARD_STOP_MS:-60000}*2+999)/1000+12 ))
   while running && [ "/proc/$(cat "$PIDFILE")/exe" -ef "$BIN/lumi-guard" ]; do
    [ "$tries" -lt "$stop_s" ] || return 1

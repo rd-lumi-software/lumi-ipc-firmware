@@ -1,9 +1,9 @@
 #!/bin/sh
-# SSH is available during bounded SD checks; capture starts afterwards.
+# Run offline SD check in background so S60/ipc-stream-core never waits on fsck.fat.
 case "${1:-}" in
  start)
   printf '%s\n' /lumi/bin/lumi-sd-hotplug > /proc/sys/kernel/hotplug || exit 1
-  /lumi/bin/lumi-sd-check start
+  LUMI_SD_BOOT_BG=1 /lumi/bin/lumi-sd-check start </dev/null >/dev/null 2>&1 &
   ;;
  stop) /lumi/bin/lumi-sd-check stop ;;
  *) echo 'usage: S55lumi-storage start|stop' >&2; exit 2 ;;

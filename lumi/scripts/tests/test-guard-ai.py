@@ -46,9 +46,9 @@ class GuardAI(unittest.TestCase):
             (root / 'S62').write_text(script)
             (root / 'lumi/bin/guard-manager-v1').touch()
             (root / 'tmp/lumi-supervisor.ready').touch()
-            (root / 'tmp/lumi-boot.env').write_text(
+            (root / 'tmp/ai.conf').write_text(
                 'LUMI_AI_ENABLED=1\nLUMI_AI_PORT=19089\nLUMI_AI_BOX_SCORE_PERCENT=48\nLUMI_AI_NICE=10\nLUMI_GUARD_REPORT_MS=1000\n')
-            model = root / 'lumi/ai/model/yolov5s_person_fqat_nv12_320_t33_uclibc.mgk'
+            model = root / 'lumi/ai/model/yolov8s_640x640_t33_nv12.mgk'
             model.write_bytes(b'mock')
             (root / 'lumi/ai/model.sha256').write_bytes(subprocess.check_output(['sha256sum', model]))
             detector = root / 'lumi/ai/bin/lumi-ai-detect'

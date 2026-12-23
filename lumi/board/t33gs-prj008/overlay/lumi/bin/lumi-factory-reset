@@ -5,7 +5,7 @@ set -eu
 umask 077
 
 OVERLAY="${LUMI_RESET_OVERLAY:-/overlay}"
-STREAMER_INIT="${LUMI_RESET_STREAMER_INIT:-/etc/init.d/S60lumi-streamer}"
+STREAMER_INIT="${LUMI_RESET_STREAMER_INIT:-/etc/init.d/S60lumi-guard}"
 OTA_LOCK="${LUMI_RESET_OTA_LOCK:-/tmp/sysupgrade.lock}"
 DRY_RUN=0
 
