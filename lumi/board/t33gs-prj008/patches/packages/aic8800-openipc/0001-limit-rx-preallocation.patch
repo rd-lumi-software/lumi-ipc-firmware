@@ -1,10 +1,10 @@
 From: Lumi Camera <lumi@example.invalid>
-Subject: [PATCH] aic_load_fw: bound T33gs USB RX pool to 128 16-KiB buffers
+Subject: [PATCH] aic_load_fw: bound T33gs USB RX pool to 64 16-KiB buffers
 
 The vendor default reserves 1000 20-KiB RX buffers at module load. Keep
 preallocation enabled for the USB receive path, but limit this board's pool
-to 2 MiB of payload storage. Validate Wi-Fi throughput and pool exhaustion
-on the board before shipping this module.
+to 1 MiB of payload storage for 64 MiB DRAM targets. Validate Wi-Fi
+throughput and pool exhaustion on the board before shipping this module.
 
 ---
  aic_load_fw/aicwf_rx_prealloc.c | 4 ++--
@@ -18,7 +18,7 @@ diff --git a/aic_load_fw/aicwf_rx_prealloc.c b/aic_load_fw/aicwf_rx_prealloc.c
  struct aicwf_rx_buff_list aic_rx_buff_list;
  
 -int aic_rxbuff_num_max = 1000;
-+int aic_rxbuff_num_max = 128;
++int aic_rxbuff_num_max = 64;
  #ifdef CONFIG_PLATFORM_HI
  int aic_rxbuff_size = (4 * 512) * 1;
  #else

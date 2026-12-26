@@ -23,8 +23,13 @@ case "${1:-}" in
         [ -r /tmp/core.conf ] || exit 1
         set -a
         . /tmp/core.conf
+        [ -f /overlay/ivdc.env ] && . /overlay/ivdc.env
         set +a
         mkdir -p "$log_dir"
+        # Cap default pthread stack reservation (uClibc defaults to 8 MiB per C/SDK thread).
+        ulimit -s 512 2>/dev/null || true
+        # Reclaim boot/fsck page cache so tx-isp kmalloc(order=6, 256 KiB) never fragments on 64 MiB DRAM.
+        echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
         exec "$exe" </dev/null >>"$log" 2>&1
         ;;
     status) running && [ -f "$ready" ] || exit 1 ;;
