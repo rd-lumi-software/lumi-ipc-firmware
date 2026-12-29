@@ -1,7 +1,7 @@
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 /* Supplied with --defsym=REGION_BASE=... after an owned allocation. */
-MEMORY { DDR (rwx) : ORIGIN = REGION_BASE, LENGTH = 0xff000 }
+MEMORY { DDR (rwx) : ORIGIN = REGION_BASE, LENGTH = 0x7f000 }
 SECTIONS {
  .text : { KEEP(*(.text.start)) *(.text*) *(.rodata*) } > DDR
  .data : { *(.data*) *(.sdata*) } > DDR

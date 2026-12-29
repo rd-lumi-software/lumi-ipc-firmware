@@ -23,7 +23,7 @@ ln -sfn "$HOST_TOOLS/sbin/depmod" "$OUTPUT/host-tools/depmod"
 # Do not put the whole Buildroot host/bin ahead of the container's host tools.
 # Cached tools such as tar can require a newer host glibc than this builder.
 export PATH="$OUTPUT/host-tools:$PATH"
-for cmd in 7z make python3 lzop mkimage depmod; do command -v "$cmd" >/dev/null; done
+for cmd in make python3 lzma mkimage depmod; do command -v "$cmd" >/dev/null; done
 [[ -x "${CROSS}gcc" && -f "$BOARD_DIR/t33gs.dts" && -f "$BOARD_DIR/t33gs.fragment" ]]
 mkdir -p "$SDK" "$BUILD" "$OUTPUT/artifacts"
 "${CROSS}gcc" --version | head -n1 > "$OUTPUT/artifacts/toolchain.version"
@@ -91,18 +91,25 @@ page_alloc_hash=$(sha256sum "$KERNEL/mm/page_alloc.c" | cut -d' ' -f1)
 case "$page_alloc_hash" in
   7e298381e50ed5e5564aa2abcee196451e6237a74da889c06ff1e1efe0ad5f10)
     patch --batch --forward -d "$KERNEL" -p1 < "$BOARD_DIR/0003-reclaim-highatomic-before-oom.patch" ;;
-  50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd|b0931d3df02e39c5102cd219e50cb9600e29584a539b245a9b60993c16ebe785) ;;
+  50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd|b0931d3df02e39c5102cd219e50cb9600e29584a539b245a9b60993c16ebe785|1dbf1d85fbab49deab7bacc2b5a76066bfc348da4a4b984c55ebad26bc6dda70) ;;
   *) echo 'Unexpected page_alloc.c preimage; use a fresh matching SDK output' >&2; exit 1 ;;
 esac
 page_alloc_hash=$(sha256sum "$KERNEL/mm/page_alloc.c" | cut -d' ' -f1)
+case "$page_alloc_hash" in
+  50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd)
+    patch --batch --forward -d "$KERNEL" -p1 < "$BOARD_DIR/0006-accurate-highatomic-free-watermark.patch" ;;
+  1dbf1d85fbab49deab7bacc2b5a76066bfc348da4a4b984c55ebad26bc6dda70) ;;
+  *) echo 'Unexpected page_alloc.c preimage before 0006; use a fresh matching SDK output' >&2; exit 1 ;;
+esac
+page_alloc_hash=$(sha256sum "$KERNEL/mm/page_alloc.c" | cut -d' ' -f1)
 case "${T33_4494_HIGHATOMIC_DIAGNOSTICS:-0}:$page_alloc_hash" in
-  1:50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd)
-    patch --batch --forward -d "$KERNEL" -p1 < "$BOARD_DIR/0004-debug-first-highatomic-reservation.patch" ;;
-  0:50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd|1:b0931d3df02e39c5102cd219e50cb9600e29584a539b245a9b60993c16ebe785) ;;
-  *) echo 'Highatomic diagnostic mode changed or invalid; use a fresh output and mode 0/1' >&2; exit 1 ;;
+  0:1dbf1d85fbab49deab7bacc2b5a76066bfc348da4a4b984c55ebad26bc6dda70) ;;
+  *) echo 'Highatomic diagnostic mode changed or invalid; use a fresh output and mode 0' >&2; exit 1 ;;
 esac
 python3 "$FW_ROOT/contrib/test_t33gs_highatomic.py" "$KERNEL/mm/page_alloc.c"
-sha256sum "$KERNEL/mm/page_alloc.c" "$BOARD_DIR/0003-reclaim-highatomic-before-oom.patch" \
+sha256sum "$KERNEL/mm/page_alloc.c" \
+  "$BOARD_DIR/0003-reclaim-highatomic-before-oom.patch" \
+  "$BOARD_DIR/0006-accurate-highatomic-free-watermark.patch" \
   > "$OUTPUT/artifacts/highatomic-source.sha256"
 if [[ "${T33_4494_HIGHATOMIC_DIAGNOSTICS:-0}" = 1 ]]; then
   sha256sum "$BOARD_DIR/0004-debug-first-highatomic-reservation.patch" >> "$OUTPUT/artifacts/highatomic-source.sha256"
@@ -146,7 +153,8 @@ fi
 python3 - "$BUILD/.config" <<'PY'
 import pathlib,sys
 cfg=pathlib.Path(sys.argv[1]).read_text().splitlines()
-for line in ('CONFIG_SOC_PRJ008=y','CONFIG_KERNEL_4_4_94=y','CONFIG_CMA_SIZE_MBYTES=16',
+for line in ('CONFIG_SOC_PRJ008=y','CONFIG_KERNEL_4_4_94=y','CONFIG_CMA_SIZE_MBYTES=12',
+             'CONFIG_SQUASHFS_FILE_DIRECT=y',
              'CONFIG_USB_DWC2_HOST=y','CONFIG_IPV6=y','CONFIG_OVERLAY_FS=y',
              '# CONFIG_INGENIC_MAC is not set','# CONFIG_PM is not set'):
     if line not in cfg: raise SystemExit('Required T33gs kernel setting missing: '+line)
@@ -206,8 +214,11 @@ esac
 aic_rx_hash=$(sha256sum "$AIC/aic_load_fw/aicwf_rx_prealloc.c" | cut -d' ' -f1)
 case "$aic_rx_hash" in
   40c7290c658fa4d5b9b917ed83e0160c4b4488ea004fc07e3a0b8b0fdfe432d3)
-    patch --batch --forward -d "$AIC" -p1 < "$FW_ROOT/lumi/board/t33gs-prj008/patches/packages/aic8800-openipc/0001-limit-rx-preallocation.patch" ;;
-  c5144f38df23ff50a437e1816d36b6b56d671cdbac597234fe8c5f7aa435b723) ;;
+    patch --batch --forward -d "$AIC" -p1 < "$FW_ROOT/lumi/board/t33gs-prj008/patches/packages/aic8800-openipc/0001-limit-rx-preallocation.patch"
+    patch --batch --forward -d "$AIC" -p1 < "$FW_ROOT/lumi/board/t33gs-prj008/patches/packages/aic8800-openipc/0002-compact-64m-usb-urbs.patch" ;;
+  c5144f38df23ff50a437e1816d36b6b56d671cdbac597234fe8c5f7aa435b723|849d46d9b87c5c5fda9a62bccf13fd2c5917315d2b039b8478c6a29857ac4bd9)
+    patch --batch --forward -d "$AIC" -p1 < "$FW_ROOT/lumi/board/t33gs-prj008/patches/packages/aic8800-openipc/0002-compact-64m-usb-urbs.patch" ;;
+  d49fafc4a46f39ac2fc80673616232805357e31e3ea27a05174fbb6de5c3905b) ;;
   *) echo 'Unexpected AIC8800 RX pool source preimage; use a fresh output directory' >&2; exit 1 ;;
 esac
 "${KMAKE[@]}" -j"${T33_BUILD_JOBS:-8}" "M=$AIC" "PWD=$AIC" CONFIG_USE_FW_REQUEST=n modules

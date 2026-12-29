@@ -1,3 +1,4 @@
+
 #!/bin/sh
 # DMA faults retain resources until power recovery; never retry or unload here.
 set -eu
@@ -10,7 +11,12 @@ logfile=/tmp/log/lumi-aes-dma-kat.log
 mkdir -p "${logfile%/*}"
 cat /proc/sys/kernel/random/boot_id > /tmp/lumi-aes-dma.attempted
 [ ! -e /dev/lumi-aes-dma ] && [ ! -L /dev/lumi-aes-dma ]
-grep -q ' ingenic_aes_dma_get_report$' /proc/kallsyms
+# On 64 MiB kernels built with CONFIG_KALLSYMS=n, /proc/kallsyms is absent;
+# insmod still enforces the __ksymtab symbol ingenic_aes_dma_get_report and
+# the hardware KAT below fail-closes before granting gateway ownership.
+if [ -r /proc/kallsyms ]; then
+    grep -q ' ingenic_aes_dma_get_report$' /proc/kallsyms
+fi
 insmod "/lib/modules/$(uname -r)/ingenic/lumi_aes_dma4494_service.ko" gateway_uid=200
 [ -c /dev/lumi-aes-dma ] && [ ! -L /dev/lumi-aes-dma ]
 chown 0:0 /dev/lumi-aes-dma

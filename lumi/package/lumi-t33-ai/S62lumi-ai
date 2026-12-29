@@ -36,7 +36,12 @@ case "${1:-}" in
             "$app"/model/*.mgk) ;;
             *) exit 1 ;;
         esac
-        sha256sum -c "$app/model.sha256" || exit 1
+        # Skip userland 6.13 MiB full-file read when the model comes straight from
+        # read-only SquashFS (/rom), where kernel XZ block CRC32 already verifies every
+        # 64 KiB block on demand; still hash-verify if overlaid on /overlay.
+        if [ ! -r "/rom$model" ] || [ ! "/rom$model" -ef "$model" ]; then
+            sha256sum -c "$app/model.sha256" || exit 1
+        fi
         mkdir -p /tmp/lumi-ai-uclibc-runtime
         ln -sfn /lumi/lib/ld-uClibc.so.0 /tmp/lumi-ai-uclibc-runtime/ld-uClibc.so.0
         export LD_LIBRARY_PATH="$app/lib:/lumi/lib"
@@ -46,6 +51,7 @@ case "${1:-}" in
         fi
         rm -f "$ready"
         mkdir -p /tmp/log
+        ulimit -s 256 2>/dev/null || true
         if [ "$1" = guard-run ]; then
             [ -f /lumi/bin/guard-manager-v1 ] && [ -n "${LUMI_GUARD_SOCKET:-}" ] || exit 1
             echo "$$" >"$pid"

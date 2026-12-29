@@ -1,9 +1,16 @@
 #!/bin/sh
-# Run offline SD check in background so S60/ipc-stream-core never waits on fsck.fat.
+# Create /tmp/lumi-sd-check/boot.pending synchronously before backgrounding so
+# S60lumi-guard never starts IMP/AI before offline fsck.fat finishes on 64 MiB DRAM,
+# while DHCP/NTP/Dropbear still come up in parallel during rcS.
+# Hotplug handler /lumi/bin/lumi-sd-hotplug is registered once in S38mdev.
 case "${1:-}" in
  start)
-  printf '%s\n' /lumi/bin/lumi-sd-hotplug > /proc/sys/kernel/hotplug || exit 1
-  LUMI_SD_BOOT_BG=1 /lumi/bin/lumi-sd-check start </dev/null >/dev/null 2>&1 &
+  mkdir -p /tmp/lumi-sd-check
+  : > /tmp/lumi-sd-check/boot.pending
+  (
+   trap 'rm -f /tmp/lumi-sd-check/boot.pending' EXIT
+   LUMI_SD_BOOT_BG=1 /lumi/bin/lumi-sd-check start </dev/null >/dev/null 2>&1
+  ) &
   ;;
  stop) /lumi/bin/lumi-sd-check stop ;;
  *) echo 'usage: S55lumi-storage start|stop' >&2; exit 2 ;;

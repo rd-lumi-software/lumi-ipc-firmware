@@ -5,8 +5,10 @@ DEV_ROOT=/dev
 MOUNTINFO=/proc/self/mountinfo
 RUN_DIR=/tmp/lumi-sd-check
 LOG_DIR=/tmp/log
+DROP_CACHES=/proc/sys/vm/drop_caches
 
 is_block() { [ -b "$1" ]; }
+drop_caches() { [ -w "$DROP_CACHES" ] && printf '3\n' > "$DROP_CACHES" 2>/dev/null || true; }
 card_id() { cat "$SYS_BLOCK/mmcblk0/device/cid" 2>/dev/null; }
 report() {
  printf '%s\n' "$1" > "$RUN_DIR/status"
@@ -89,6 +91,9 @@ check_start() {
  verified=no
  fail_detail=repair-not-verified
  if command -v fsck.fat >/dev/null 2>&1; then
+  # Reclaim boot page cache before fsck.fat so 1.96M-cluster (32 GB) FAT32 repair
+  # (~28.9 MiB RSS) fits cleanly inside 64 MiB DRAM (~30.5 MiB free pre-services).
+  drop_caches
   # Retain a descriptor for the selected device over check and repair.
   if exec 9<>"$device"; then
    if same_card; then
@@ -122,6 +127,7 @@ check_start() {
    fi
    exec 9>&-
   fi
+  drop_caches
  else
   fail_detail=fsck-missing
  fi
@@ -159,7 +165,17 @@ main() {
  fi
  echo "$$" > "$RUN_DIR/lock/pid"
  trap release_lock EXIT
- select_volume || { report missing no-sd-volume; return 0; }
+ if [ "$1" = start ] && [ "${LUMI_SD_BOOT_BG:-0}" = 1 ]; then
+  boot_tries=0
+  while ! select_volume; do
+   max_boot_tries=2
+   [ ! -d "$SYS_BLOCK/mmcblk0" ] || max_boot_tries=5
+   [ "$boot_tries" -lt "$max_boot_tries" ] || { report missing no-sd-volume; return 0; }
+   boot_tries=$((boot_tries + 1)); sleep 1
+  done
+ else
+  select_volume || { report missing no-sd-volume; return 0; }
+ fi
  if [ "$1" = start ]; then check_start; else check_stop; fi
 }
 # Sourcing exposes the same state machine to host tests without opening devices.

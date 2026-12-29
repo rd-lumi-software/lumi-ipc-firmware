@@ -1,0 +1,34 @@
+#!/bin/sh
+# One-shot boot restore & shutdown save; periodic saves are handled in-process
+# by ntpd-script and lumi-guard (0 extra shell daemon).
+DAEMON="fake-hwclock"
+
+start() {
+	echo -n "Restoring $DAEMON: "
+	if mountpoint -q /overlay && [ ! -e /overlay/fake-hwclock.data ] && [ -f /overlay/lumi/fake-hwclock.data ]; then
+		(umask 077; cp /overlay/lumi/fake-hwclock.data /overlay/fake-hwclock.data.new && mv /overlay/fake-hwclock.data.new /overlay/fake-hwclock.data)
+	fi
+	"$DAEMON" load
+	echo "OK"
+}
+
+stop() {
+	echo -n "Saving $DAEMON: "
+	rm -f "/var/run/$DAEMON.pid"
+	"$DAEMON" save
+	echo "OK"
+}
+
+case "$1" in
+	start | stop)
+		$1
+		;;
+	restart | reload)
+		stop
+		start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac

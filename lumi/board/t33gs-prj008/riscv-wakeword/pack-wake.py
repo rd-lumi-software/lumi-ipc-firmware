@@ -6,8 +6,8 @@ import struct
 from pathlib import Path
 
 U32 = 0xffffffff
-REGION = 0x100000
-SHARED = 0xff000
+REGION = 0x80000
+SHARED = 0x7f000
 
 
 def elf_image(path):

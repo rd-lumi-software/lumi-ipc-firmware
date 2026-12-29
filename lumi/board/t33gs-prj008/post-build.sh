@@ -22,5 +22,6 @@ python3 "$fw/ci/t33gs/firmware.py" check-board \
 python3 "$fw/ci/t33gs/firmware.py" overlay-inventory > "$BUILD_DIR/overlay-inventory.json"
 # Require the profile even if a stale/incremental target lost its receipt.
 python3 "$fw/lumi/scripts/t33-gateway-profile.py" verify "$target/lumi"
+[ -f "$target/lumi/luvox-init.json" ] && chmod 0600 "$target/lumi/luvox-init.json"
 # Preserve the existing finalizer until baseline/rootfs parity is established.
 bash "$fw/ci/t33gs/post-build.sh" "$target"
