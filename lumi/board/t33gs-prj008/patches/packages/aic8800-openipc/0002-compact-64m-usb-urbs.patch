@@ -1,0 +1,50 @@
+From: Lumi Camera <lumi@example.invalid>
+Subject: [PATCH] aic8800: compact USB MSG/TX URB pools and RX count for 64 MiB DRAM
+
+Keep USB RX buffer size at 16 KiB (required for AIC8800D80 runtime USB RX
+aggregation) and preserve CONFIG_USB_BT=y (required for 0x8d81 multi-interface
+USB descriptor matching) and NX_REMOTE_STA_MAX=32 (firmware ABI). Reduce
+preallocated RX count from 64 to 48 (-256 KiB), USB MSG RX URBs from 100 to 16
+(-355 KiB), USB TX URBs from 200 to 64 (-35 KiB), and disable P2P debugfs.
+
+---
+--- a/aic8800_fdrv/Makefile	2026-11-14 09:46:13.282076900 +0700
++++ b/aic8800_fdrv/Makefile	2026-12-26 14:27:59.238785366 +0700
+@@ -42,7 +42,7 @@
+ CONFIG_RWNX_OLD_IPC ?= n
+ 
+ # Support of P2P DebugFS for enabling/disabling NoA and OppPS
+-CONFIG_RWNX_P2P_DEBUGFS ?= y
++CONFIG_RWNX_P2P_DEBUGFS ?= n
+ 
+ #
+ # } // WAITING FOR KCONFIG
+--- a/aic8800_fdrv/aicwf_usb.h	2026-11-14 09:46:13.286076929 +0700
++++ b/aic8800_fdrv/aicwf_usb.h	2026-12-26 14:27:59.238982549 +0700
+@@ -48,13 +48,13 @@
+ 
+ #define AICWF_USB_RX_URBS               (20)//(200)
+ #ifdef CONFIG_USB_MSG_IN_EP
+-#define AICWF_USB_MSG_RX_URBS           (100)
++#define AICWF_USB_MSG_RX_URBS           (16)
+ #endif
+ #ifdef CONFIG_USB_TX_AGGR
+ #define TXQLEN                          (2048*4)
+ #define AICWF_USB_TX_URBS               (50)
+ #else
+-#define AICWF_USB_TX_URBS               200//(100)
++#define AICWF_USB_TX_URBS               (64)
+ #endif
+ #define AICWF_USB_TX_LOW_WATER         (AICWF_USB_TX_URBS/4)//25%
+ #define AICWF_USB_TX_HIGH_WATER        (AICWF_USB_TX_LOW_WATER*3)//75%
+--- a/aic_load_fw/aicwf_rx_prealloc.c	2026-12-26 11:48:58.597458556 +0700
++++ b/aic_load_fw/aicwf_rx_prealloc.c	2026-12-26 14:27:59.239128537 +0700
+@@ -10,7 +10,7 @@
+ 
+ struct aicwf_rx_buff_list aic_rx_buff_list;
+ 
+-int aic_rxbuff_num_max = 64;
++int aic_rxbuff_num_max = 48;
+ #ifdef CONFIG_PLATFORM_HI
+ int aic_rxbuff_size = (4 * 512) * 1;
+ #else

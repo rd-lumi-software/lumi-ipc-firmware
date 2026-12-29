@@ -38,7 +38,8 @@ def validate(root):
         raise ValueError('uImage name does not match the kernel release required by OTA')
     config = set((root / 'kernel.config').read_text().splitlines())
     required = ('CONFIG_SOC_PRJ008=y', 'CONFIG_KERNEL_4_4_94=y',
-                'CONFIG_CMA_SIZE_MBYTES=16', 'CONFIG_IPV6=y',
+                'CONFIG_CMA_SIZE_MBYTES=12', 'CONFIG_IPV6=y',
+                'CONFIG_SQUASHFS_FILE_DIRECT=y',
                 'CONFIG_USB_DWC2_HOST=y', 'CONFIG_OVERLAY_FS=y', 'CONFIG_BLK_DEV_LOOP=y', 'CONFIG_CFG80211=y',
                 '# CONFIG_INGENIC_MAC is not set', '# CONFIG_PM is not set')
     for setting in required:
@@ -67,8 +68,7 @@ def validate(root):
     if mode_file.exists():
         mode = mode_file.read_text().strip()
         expected = {
-            'diagnostics=0': '50ba86c154059c882b2504bedfdb6a579559846d6850330554f0cdd13e1adbcd',
-            'diagnostics=1': 'b0931d3df02e39c5102cd219e50cb9600e29584a539b245a9b60993c16ebe785',
+            'diagnostics=0': '1dbf1d85fbab49deab7bacc2b5a76066bfc348da4a4b984c55ebad26bc6dda70',
         }
         if mode not in expected:
             raise ValueError('Invalid highatomic diagnostic mode')

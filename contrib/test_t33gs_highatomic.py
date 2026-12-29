@@ -13,6 +13,8 @@ HEADER = r'''
 #include <stdio.h>
 #include <stdlib.h>
 #define MAX_ORDER 11
+#define MAX_NUMNODES 1
+#define MAX_NR_ZONES 2
 #define MIGRATE_PCPTYPES 3
 #define MIGRATE_HIGHATOMIC 3
 #define MIGRATE_CMA 4
@@ -23,6 +25,12 @@ HEADER = r'''
 #define NR_FREE_CMA_PAGES 0
 #define pageblock_nr_pages 1024UL
 #define likely(x) (x)
+#define READ_ONCE(x) (x)
+#define WRITE_ONCE(x, val) ((x) = (val))
+#define zone_to_nid(z) 0
+#define zone_idx(z) 0
+#define list_for_each(pos, head) \
+ for ((pos) = (head)->next; (pos) && (pos) != (head); (pos) = (pos)->next)
 #define min(a,b) ((a)<(b)?(a):(b))
 #define pr_warn_once(...) ((void)0)
 struct page;
@@ -64,11 +72,21 @@ static long zone_page_state(struct zone *z,int item) { (void)item; return z->cma
 
 MAIN = r'''
 static void seed(struct zone *z,struct page *p,unsigned long reserve,int free_pages) {
+ unsigned int ord=0;
  *z=(struct zone){0}; *p=(struct page){0};
  z->nr_reserved_highatomic=reserve; p->type=MIGRATE_HIGHATOMIC;
  p->movable_pages=free_pages; p->lru.page=p;
- z->free_area[0].free_list[MIGRATE_HIGHATOMIC].page=p;
- z->free_area[0].free_list[MIGRATE_HIGHATOMIC].next=&p->lru;
+ if(free_pages>0) {
+  while((1<<(ord+1))<=free_pages && ord+1<MAX_ORDER) ord++;
+ }
+ z->free_area[ord].free_list[MIGRATE_HIGHATOMIC].page=p;
+ z->free_area[ord].free_list[MIGRATE_HIGHATOMIC].next=free_pages>0?&p->lru:NULL;
+ update_zone_free_highatomic(z);
+ if(!free_pages) {
+  /* Allow tests of zero-moved-pages where a stale list entry is still visited. */
+  z->free_area[0].free_list[MIGRATE_HIGHATOMIC].page=p;
+  z->free_area[0].free_list[MIGRATE_HIGHATOMIC].next=&p->lru;
+ }
  moves=0; held=0; reduce_on_lock=0;
 }
 int main(void) {
@@ -77,9 +95,11 @@ int main(void) {
  unsigned long free_kib[]={19148,19948},cma_kib[]={14308,14760};
  int i;
  seed(&z,&p,1024,64);
+ CHECK(zone_free_highatomic_pages(&z)==64,
+       "partially allocated highatomic block must only subtract actual free pages");
  CHECK(!unreserve_highatomic_pageblock(&ac,false) && moves==0 && z.nr_reserved_highatomic==1024,
        "ordinary reclaim must preserve final reserve");
- CHECK(before_oom(&ac) && z.nr_reserved_highatomic==0 && moves==1 && !held,
+ CHECK(before_oom(&ac) && z.nr_reserved_highatomic==0 && zone_free_highatomic_pages(&z)==0 && moves==1 && !held,
        "before OOM must release final usable reserve and retry");
  CHECK(!before_oom(&ac),"exhausted reserve must not claim progress");
  seed(&z,&p,2048,64); reduce_on_lock=1;
@@ -91,18 +111,24 @@ int main(void) {
  seed(&z,&p,1024,0);
  CHECK(!before_oom(&ac) && !held,"zero moved pages must not fake progress");
  seed(&z,&p,2048,0); p2=(struct page){.type=MIGRATE_HIGHATOMIC,.movable_pages=16};
- p2.lru.page=&p2; z.free_area[1].free_list[MIGRATE_HIGHATOMIC].page=&p2;
- z.free_area[1].free_list[MIGRATE_HIGHATOMIC].next=&p2.lru;
+ p2.lru.page=&p2; z.free_area[4].free_list[MIGRATE_HIGHATOMIC].page=&p2;
+ z.free_area[4].free_list[MIGRATE_HIGHATOMIC].next=&p2.lru;
+ update_zone_free_highatomic(&z);
  CHECK(before_oom(&ac) && moves==2,"continue after zero-progress candidate");
  seed(&z,&p,0,16);
  CHECK(before_oom(&ac) && z.nr_reserved_highatomic==0,"stale list must not underflow accounting");
  for(i=0;i<2;i++) {
-  seed(&z,&p,1024,64); z.cma=cma_kib[i]/4;
-  CHECK(!__zone_watermark_ok(&z,0,273,0,0,free_kib[i]/4),"original OOM snapshot should reject");
+  /* Full 1024-page free reserve: watermark rejects until pre-OOM unreserve. */
+  seed(&z,&p,1024,1024); z.cma=cma_kib[i]/4;
+  CHECK(!__zone_watermark_ok(&z,0,273,0,0,free_kib[i]/4),"full highatomic reserve should reject ordinary alloc");
   CHECK(before_oom(&ac),"snapshot reserve must be recoverable");
   CHECK(__zone_watermark_ok(&z,0,273,0,0,free_kib[i]/4),"released reserve must admit snapshot");
+  /* Partial 64-page free reserve (960 pages already allocated): no double-subtraction! */
+  seed(&z,&p,1024,64); z.cma=cma_kib[i]/4;
+  CHECK(__zone_watermark_ok(&z,0,273,0,0,free_kib[i]/4),"partial highatomic reserve must not double-subtract allocated pages");
+  CHECK(!__zone_watermark_ok(&z,0,273,0,0,273+64+z.cma),"partial highatomic reserve must still protect its 64 actual free pages");
  }
- puts("PASS: ordinary/forced reclaim, lock recheck, real progress, exhaustion, accounting and both OOM snapshots");
+ puts("PASS: exact highatomic free watermark accounting, ordinary/forced reclaim, lock recheck, real progress, exhaustion and OOM snapshots");
  return 0;
 }
 '''
@@ -111,6 +137,11 @@ int main(void) {
 def extract(source):
     if 'static bool unreserve_highatomic_pageblock(' not in source:
         raise ValueError('Missing force-unreserve fix: apply T33gs patch 0003 first')
+    if 'static unsigned long zone_nr_free_highatomic[' not in source:
+        raise ValueError('Missing exact free highatomic accounting: apply T33gs patch 0006 first')
+    start = source.index('static unsigned long zone_nr_free_highatomic[')
+    end = source.index('\nstatic inline void __free_one_page(', start)
+    accounting = source[start:end] + '\n'
     start = source.index('static bool unreserve_highatomic_pageblock(')
     end = source.index('\n/* Remove an element', start)
     unreserve = source[start:end]
@@ -124,7 +155,7 @@ def extract(source):
     decision = source[start:end]
     if not re.fullmatch(r'/\*.*?\*/\s*if \(unreserve_highatomic_pageblock\(ac, (true|false)\)\)\s*goto retry;\s*', decision, re.S):
         raise ValueError('Unsupported pre-OOM decision; inspect the allocator change')
-    return (HEADER + unreserve + watermark
+    return (HEADER + accounting + unreserve + watermark
             + '\nstatic bool before_oom(const struct alloc_context *ac) {\n'
             + decision + '\nreturn false;\nretry: return true;\n}\n' + MAIN)
 

@@ -6,19 +6,63 @@ CONFIG_I2C_CHARDEV=y
 # GMAC_PORTB overlaps them; do not reserve or mux these pins for Ethernet.
 # CONFIG_JZ_MAC is not set
 CONFIG_CMA=y
-CONFIG_CMA_SIZE_MBYTES=16
+CONFIG_CMA_SIZE_MBYTES=12
+CONFIG_COMPACTION=y
 CONFIG_IPV6=y
 
-# Public-media security profile: established traffic and explicit inbound policy.
+# Headless 64 MiB DRAM profile: outbound P2P signaling, no on-device Netfilter/xtables stack.
 CONFIG_SYN_COOKIES=y
-CONFIG_NETFILTER=y
-CONFIG_NETFILTER_ADVANCED=y
-CONFIG_NF_CONNTRACK=y
-CONFIG_NF_CONNTRACK_IPV4=y
-CONFIG_NF_CONNTRACK_IPV6=y
-CONFIG_NETFILTER_XTABLES=y
-CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
-CONFIG_IP_NF_IPTABLES=y
-CONFIG_IP_NF_FILTER=y
-CONFIG_IP6_NF_IPTABLES=y
-CONFIG_IP6_NF_FILTER=y
+# CONFIG_NETFILTER is not set
+
+# 64 MiB DRAM profile: pair with 64 KiB SquashFS blocks (-b 65536) and direct
+# page-cache decompression to eliminate 1-slot intermediate buffer thrashing.
+# CONFIG_SQUASHFS_FILE_CACHE is not set
+CONFIG_SQUASHFS_FILE_DIRECT=y
+CONFIG_SQUASHFS_4K_DEVBLK_SIZE=y
+CONFIG_SQUASHFS_EMBEDDED=y
+CONFIG_SQUASHFS_FRAGMENT_CACHE_SIZE=2
+
+# Keep single loop device (/dev/loop0) for sysupgrade SquashFS verification.
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_BLK_DEV_LOOP_MIN_COUNT=1
+
+# Trim unused filesystems, Android logger (512 KiB static buffers), symbol tables & consoles (~2.6 MiB).
+# CONFIG_LOGGER is not set
+# CONFIG_CRAMFS is not set
+# CONFIG_EXT4_FS is not set
+# CONFIG_EXT3_FS is not set
+# CONFIG_EXT2_FS is not set
+# CONFIG_JBD2 is not set
+# CONFIG_NFS_FS is not set
+# CONFIG_ROOT_NFS is not set
+# CONFIG_LOCKD is not set
+# CONFIG_SUNRPC is not set
+# CONFIG_KALLSYMS is not set
+# CONFIG_KALLSYMS_ALL is not set
+# CONFIG_DEBUG_FS is not set
+# CONFIG_INGENIC_CLK_DEBUG_FS is not set
+# CONFIG_CONFIGFS_FS is not set
+# CONFIG_VT is not set
+# CONFIG_VT_CONSOLE is not set
+# CONFIG_HID is not set
+# CONFIG_USB_HID is not set
+# CONFIG_SWAP is not set
+# CONFIG_IPV6_SIT is not set
+# CONFIG_IKCONFIG is not set
+# CONFIG_IKCONFIG_PROC is not set
+# CONFIG_USB_NET_DRIVERS is not set
+# CONFIG_IP_PNP is not set
+# CONFIG_POSIX_MQUEUE is not set
+# CONFIG_AIO is not set
+# CONFIG_FHANDLE is not set
+# CONFIG_EXPORTFS is not set
+# CONFIG_ELF_CORE is not set
+# CONFIG_COREDUMP is not set
+# CONFIG_INET_DIAG is not set
+# CONFIG_INET_TCP_DIAG is not set
+# CONFIG_NETWORK_PHY_TIMESTAMPING is not set
+# CONFIG_SQUASHFS_ZLIB is not set
+# CONFIG_TMPFS_POSIX_ACL is not set
+# CONFIG_TMPFS_XATTR is not set
+# CONFIG_MAGIC_SYSRQ is not set
+CONFIG_LOG_BUF_SHIFT=13
