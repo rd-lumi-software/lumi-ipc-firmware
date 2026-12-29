@@ -11,7 +11,8 @@ HELPER = Path(__file__).resolve().parents[1] / 'overlay/lumi/bin/lumi-sd-check'
 class StorageCheck(unittest.TestCase):
     def scenario(self, codes='0', *, busy=False, unmount_fail=False,
                  wrong_mount=False, changed=False, no_tool=False, action='start',
-                 card=True, recorder_busy=False, core_busy=False, sectors=None):
+                 card=True, recorder_busy=False, core_busy=False, sectors=None,
+                 boot_bg=False, late_card=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root/'sys/mmcblk0/device').mkdir(parents=True)
@@ -19,7 +20,8 @@ class StorageCheck(unittest.TestCase):
             if sectors is not None:
                 (root/'sys/mmcblk0/size').write_text(f'{sectors}\n')
             (root/'dev').mkdir()
-            if card:
+            (root/'drop_caches').write_text('')
+            if card and not late_card:
                 (root/'dev/mmcblk0p1').touch()
             (root/'mountinfo').write_text('30 20 179:1 / '+('/overlay' if wrong_mount else '/mnt/mmcblk0p1')+' rw - vfat /dev/card-alias rw\n')
             (root/'codes').write_text(codes+'\n')
@@ -39,6 +41,7 @@ exit "${code:-0}"
 . "$HELPER"
 SYS_BLOCK="$TEST_ROOT/sys"; DEV_ROOT="$TEST_ROOT/dev"
 MOUNTINFO="$TEST_ROOT/mountinfo"; RUN_DIR="$TEST_ROOT/run"; LOG_DIR="$TEST_ROOT/log"
+DROP_CACHES="$TEST_ROOT/drop_caches"
 is_block() { [ -f "$1" ]; }
 mkdir() {
  if [ "$1" = -p ] && [ "$2" = /mnt/mmcblk0p1 ]; then return 0; fi
@@ -55,7 +58,10 @@ pidof() {
  fi
  return 1
 }
-sleep() { :; }
+sleep() {
+ echo "sleep:$1" >> "$TEST_ROOT/events"
+ [ "${LATE_CARD:-0}" != 1 ] || : > "$TEST_ROOT/dev/mmcblk0p1"
+}
 timeout() { echo "timeout:$1" >> "$TEST_ROOT/events"; shift; "$@"; }
 umount() {
  echo "umount:$*" >> "$TEST_ROOT/events"
@@ -72,6 +78,7 @@ main "$ACTION"
                        PATH=str(root/'bin')+':/usr/bin:/bin', ACTION=action,
                        BUSY=str(int(busy)), RECORDER_BUSY=str(int(recorder_busy)),
                        CORE_BUSY=str(int(core_busy)),
+                       LUMI_SD_BOOT_BG=str(int(boot_bg)), LATE_CARD=str(int(late_card)),
                        UNMOUNT_FAIL=str(int(unmount_fail)), CHANGE_CARD=str(int(changed)))
             result = subprocess.run(['sh','-c',script],env=env,capture_output=True,text=True,timeout=5)
             events=(root/'events').read_text() if (root/'events').exists() else ''
@@ -166,5 +173,12 @@ main "$ACTION"
         code,status,events=self.scenario(action='stop',core_busy=True)
         self.assertEqual((code,status),(1,'busy'))
         self.assertNotIn('umount:',events)
+
+    def test_boot_bg_waits_for_late_partition_node_and_repairs_before_services(self):
+        code,status,events=self.scenario('1\n1\n0', boot_bg=True, late_card=True)
+        self.assertEqual((code,status),(0,'ready'))
+        self.assertIn('sleep:1',events)
+        self.assertIn('fsck -a /proc/self/fd/9',events)
+        self.assertIn('mount:-t vfat -o rw',events)
 
 if __name__=='__main__':unittest.main()

@@ -1,5 +1,8 @@
 #!/bin/sh
 # Model configuration owns module startup. IMP starts at most once per boot.
+# Outer Wi-Fi late-IP wait is handled via a transient one-shot waiter that exits
+# immediately once lumi-guard starts; lumi-guard C daemon owns health, log trim,
+# periodic clock save, and bounded recovery reboots (0 permanent shell watchers).
 set -eu
 umask 077
 NAME=lumi-ipc-streamer
@@ -12,7 +15,7 @@ READY=/tmp/lumi-supervisor.ready
 STARTED=/tmp/lumi-runtime.started
 ARMED=/run/lumi-runtime.armed
 INHIBIT=/run/lumi-runtime.stopped
-RELAY_INIT=$BIN/lumi-t33gs-relay-agent
+NETWORK_CONFIG=/overlay/network.env
 managed() { [ -f "$BIN/guard-manager-v1" ]; }
 
 lock() {
@@ -29,7 +32,27 @@ lock() {
  echo "$$" > "$LOCK/pid"
  trap 'rm -f "$LOCK/pid"; rmdir "$LOCK" 2>/dev/null || true' EXIT
 }
+
+ensure_default_route() {
+ [ -r "$NETWORK_CONFIG" ] || return 0
+ WLAN_GATEWAY=""
+ . "$NETWORK_CONFIG"
+ case "$WLAN_GATEWAY" in
+  ""|*[!0-9.]*|.*|*..*|*.) return 0 ;;
+ esac
+ if ! ip -4 route show default dev wlan0 2>/dev/null | grep -q '^default '; then
+  route add default gw "$WLAN_GATEWAY" dev wlan0 2>/dev/null || true
+ fi
+}
+
+wlan_ipv4() {
+ ifconfig wlan0 2>/dev/null | grep -q 'UP .*RUNNING' || return 0
+ ip -4 -o addr show dev wlan0 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}'
+}
+
 running() { [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; }
+sd_check_active() { [ -e /tmp/lumi-sd-check/boot.pending ] || [ -e /tmp/lumi-sd-check/lock ]; }
+
 start() {
  if running; then echo 'Lumi runtime already running'; return 0; fi
  if [ -e "$INHIBIT" ] || [ -e "$STARTED" ]; then echo 'Lumi runtime requires reboot before reopening IMP' >&2; return 1; fi
@@ -42,14 +65,28 @@ start() {
  mountpoint -q /overlay
  mkdir -p "$LOG_DIR"
  tries=0; wlan_ip=''
- while [ "$tries" -lt 30 ]; do
-  wlan_ip=$(ip -4 -o addr show dev wlan0 2>/dev/null | awk '{split($4,a,"/"); print a[1]; exit}')
-  [ -n "$wlan_ip" ] && break
-  tries=$((tries + 1)); sleep 1
- done
- [ -n "$wlan_ip" ] || { echo 'Lumi runtime: Wi-Fi IPv4 unavailable' >&2; return 1; }
- # Also latch failed trials/config preparation: watchdog must not retry a
- # partially mounted candidate or rejected configuration during this boot.
+ max_tries=15
+ if [ "${LUMI_BG_WIFI_WAIT:-0}" = 1 ]; then
+  while [ ! -e "$INHIBIT" ] && [ ! -e "$STARTED" ]; do
+   wlan_ip=$(wlan_ipv4)
+   [ -n "$wlan_ip" ] && ! sd_check_active && break
+   sleep 2
+  done
+ else
+  while [ "$tries" -lt "$max_tries" ]; do
+   wlan_ip=$(wlan_ipv4)
+   [ -n "$wlan_ip" ] && ! sd_check_active && break
+   tries=$((tries + 1)); sleep 1
+  done
+  if [ -z "$wlan_ip" ] || sd_check_active; then
+   echo 'Lumi runtime: Wi-Fi IPv4 or offline SD fsck pending; deferring startup to one-shot background waiter'
+   LUMI_BG_WIFI_WAIT=1 "$0" start </dev/null >>"$LOG_DIR/lumi-guard.log" 2>&1 &
+   return 0
+  fi
+ fi
+ [ -n "$wlan_ip" ] || return 1
+ ensure_default_route
+ # Latch startup attempt so IMP is never reopened twice in the same boot.
  cat /proc/sys/kernel/random/boot_id > "$STARTED"
  config_root=$($BIN/lumi-config dev-wait "$PROFILE" /overlay /tmp)
  $BIN/lumi-config init "$PROFILE" "$config_root" /tmp
@@ -57,14 +94,15 @@ start() {
  . /tmp/core.conf
  set +a
  : "${LUMI_HTTP_ADDR:?}" "${LUMI_RTSP_ADDR:?}" "${LUMI_MOTOR_MAX_RATE:?}"
+ if [ "${LUMI_MODULE_RELAY:-0}" != 1 ]; then
+  rm -f /tmp/lumi-relay.env
+ fi
  if [ -f /lumi/aes-dma.required ]; then
   "$BIN/lumi-aes-dma-init" || { echo 'AES DMA startup failed; no software fallback' >&2; return 1; }
  fi
- # Preserve the separately provisioned voice pilot without embedding secrets.
  voice=/overlay/lumi-voice
  voice_defaults=/lumi
  voice_runtime=/tmp/lumi-voice
- # The embedded worker package is opt-in. Legacy images keep separate executables.
  embedded=0
  if [ -f "$BIN/embedded-workers-v1" ]; then
   [ -x "$BIN/ipc-stream-core" ] || return 1
@@ -85,7 +123,6 @@ start() {
    echo 'Lumi voice: invalid shell syntax in voice.conf' >&2; return 1;
   }
   . "$voice/voice.conf"
-  # Legacy provisioning may export tuning. Reapply the validated JSON values.
   set -a
   . /tmp/core.conf
   set +a
@@ -122,12 +159,10 @@ start() {
    "$BIN/ipc-stream-core" --check-voice-config >/dev/null || return 1
   else
    "$BIN/ipc-voice-worker" --check-config >/dev/null || return 1
-   export LUMI_VOICE_BIN=$BIN/lumi-voice-riscv
   fi
   export LUMI_MODULE_VOICE=1
   export LUMI_VOICE_DIR="$voice_runtime" LUMI_VOICE_MODEL="$voice_runtime/model.tflite"
  fi
- # Keep the lightweight recorder alive without a card: it owns hotplug/format.
  unset LUMI_RECORDER_BIN
  export LUMI_MODULE_RECORDING=0
  sd_mount=$(awk '($2 == "/mnt/mmcblk0p1" || $2 == "/mnt/mmcblk0") && $1 ~ /^\/dev\/mmcblk0(p1)?$/ {print $2; exit}' /proc/mounts)
@@ -142,7 +177,6 @@ start() {
   [ -c /dev/motor ] || insmod "/lib/modules/$(uname -r)/ingenic/lumi_motor.ko" max_rate_halfsteps_per_second="$LUMI_MOTOR_MAX_RATE"
   chmod 600 /dev/motor
  fi
- [ -f /var/run/lumi-firewall.ready ] || { echo 'Lumi firewall not ready' >&2; return 1; }
  "$BIN/lumi-gateway-permissions" > /tmp/lumi-gateway.env
  . /tmp/lumi-gateway.env
  export LUMI_CONFIG_PATH
@@ -168,10 +202,6 @@ start() {
  while [ "$tries" -lt "$startup_s" ]; do
   if [ -f "$READY" ] && kill -0 "$pid" 2>/dev/null; then
    : > "$ARMED"
-   if ! managed && [ "$LUMI_MODULE_RELAY" = 1 ]; then
-    if [ -s "$LUMI_RELAY_KEY" ]; then "$RELAY_INIT" start >> "$LOG_DIR/lumi-relay.log" 2>&1 || echo 'Lumi relay startup failed' >&2
-    else echo 'Lumi relay waiting for device identity'; fi
-   fi
    echo 'Lumi runtime ready'; return 0
   fi
   kill -0 "$pid" 2>/dev/null || break
@@ -180,22 +210,9 @@ start() {
  echo "Lumi runtime failed; inspect $LOG_DIR/lumi-guard.log; reboot required" >&2
  return 1
 }
-signal_runtime_children() {
- signal=$1
- found=1
- for child in $(pidof ipc-stream-core ipc-stream-services ipc-stream-recorder ipc-voice-worker); do
-  case "$(readlink "/proc/$child/exe" 2>/dev/null)" in
-   "$BIN/ipc-stream-core"|"$BIN/ipc-stream-services"|"$BIN/ipc-stream-recorder"|"$BIN/ipc-voice-worker")
-    found=0
-    [ -z "$signal" ] || kill "-$signal" "$child" 2>/dev/null || true
-    ;;
-  esac
- done
- return "$found"
-}
+
 stop() {
  if managed; then
-  # The stop latch is consumed by Guard. Never signal a recycled PID.
   tries=0
   if [ -r /tmp/core.conf ]; then . /tmp/core.conf; fi
   stop_s=$(( (${LUMI_GUARD_STOP_MS:-60000}*2+999)/1000+12 ))
@@ -207,24 +224,15 @@ stop() {
   rm -f "$PIDFILE" "$READY"
   return 0
  fi
- "$RELAY_INIT" stop || true
  if running; then
   pid=$(cat "$PIDFILE"); kill -TERM "$pid"
   tries=0
   while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 10 ]; do sleep 1; tries=$((tries + 1)); done
   kill -0 "$pid" 2>/dev/null && kill -TERM "$pid" 2>/dev/null || true
  fi
- # Orphaned children can retain SD handles when the supervisor is killed.
- if [ -s "$PIDFILE" ] && signal_runtime_children TERM; then
-  tries=0
-  while signal_runtime_children '' && [ "$tries" -lt 10 ]; do
-   sleep 1
-   tries=$((tries + 1))
-  done
-  signal_runtime_children KILL || true
- fi
  rm -f "$PIDFILE" "$READY"
 }
+
 case "${1:-}" in
  start) lock; start ;;
  stop) : > "$INHIBIT"; lock; stop ;;
