@@ -20,7 +20,7 @@
       "height": 1440,
       "fps": 25,
       "codec": "h264",
-      "bitrate_kbps": 4096
+      "bitrate_kbps": 3072
     },
     "fs1": {
       "width": 1280,
@@ -97,7 +97,7 @@
     "webrtc": {
       "pacing_bps": 24000000,
       "bitrate_profiles_kbps": [
-        4096,
+        3072,
         2000,
         1500,
         1000
