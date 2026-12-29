@@ -1,0 +1,24 @@
+#!/bin/sh
+
+case "$1" in
+	start)
+		echo "Starting mdev..."
+		if [ -x /lumi/bin/lumi-sd-hotplug ]; then
+			echo /lumi/bin/lumi-sd-hotplug > /proc/sys/kernel/hotplug
+		else
+			echo /sbin/mdev > /proc/sys/kernel/hotplug
+		fi
+		mdev -s
+		for uevent in /sys/bus/usb/devices/*:*/uevent; do
+			[ -w "$uevent" ] && echo add > "$uevent"
+		done
+		;;
+
+	stop)
+		;;
+
+	*)
+		echo "Usage: $0 {start}"
+		exit 1
+		;;
+esac

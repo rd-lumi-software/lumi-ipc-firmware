@@ -21,13 +21,15 @@ case "$1" in
 			fi
 		fi
 
-		# 2. Load Wi-Fi drivers (if present)
-		# Kernel modules are installed under the running kernel release.
-		# This BusyBox build does not provide modinfo.
-		if [ -d "/lib/modules/$(uname -r)/kernel/drivers/net/wireless/aic8800" ]; then
-			modprobe aic_load_fw aic_fw_path=/lib/firmware aicwf_dbg_level=1 2>/dev/null || true
-			modprobe aic8800 aicwf_dbg_level=1 \
-				amsdu_rx_max=0 use_80=0 mesh=0 tdls=0 murx=0 mutx=0 mutx_on=0 bfmee=0 2>/dev/null || true
+		# 2. Load Wi-Fi drivers (if present) using insmod so compact parameters take effect
+		# (BusyBox small modprobe ignores extra module parameters).
+		WIFI_MOD_DIR="/lib/modules/$(uname -r)/kernel/drivers/net/wireless/aic8800"
+		if [ -d "$WIFI_MOD_DIR" ]; then
+			[ -f "$WIFI_MOD_DIR/aic_load_fw.ko" ] && ! lsmod | grep -q '^aic_load_fw' && \
+				insmod "$WIFI_MOD_DIR/aic_load_fw.ko" aic_fw_path=/lib/firmware aicwf_dbg_level=0 2>/dev/null || true
+			[ -f "$WIFI_MOD_DIR/aic8800.ko" ] && ! lsmod | grep -q '^aic8800' && \
+				insmod "$WIFI_MOD_DIR/aic8800.ko" aicwf_dbg_level=0 \
+					amsdu_rx_max=0 use_80=0 vht_on=0 mesh=0 tdls=0 murx=0 mutx=0 mutx_on=0 bfmee=0 2>/dev/null || true
 		fi
 
 		# 3. Load TX-ISP module
@@ -36,7 +38,7 @@ case "$1" in
 		if [ -f "$MODULE_DIR/$ISP_MOD" ] && ! lsmod | grep -q '^tx_isp'; then
 			[ -f /overlay/ivdc.env ] && . /overlay/ivdc.env
 			IVDC_ARGS=""
-			[ "${IVDC_DIRECT_MODE:-0}" = 1 ] && IVDC_ARGS="direct_mode=1 ivdc_mem_line=${IVDC_MEM_LINE:-384} ivdc_mem_stride=${IVDC_MEM_STRIDE:-2560}"
+			[ "${IVDC_DIRECT_MODE:-0}" = 1 ] && IVDC_ARGS="direct_mode=1 ivdc_mem_line=${IVDC_MEM_LINE:-448} ivdc_mem_stride=${IVDC_MEM_STRIDE:-2560}"
 			insmod "$MODULE_DIR/$ISP_MOD" \
 				isp_memopt=${LUMI_ISP_MEMOPT:-1} \
 				clk_name=sclka isp_clk=380000000 \
@@ -67,23 +69,28 @@ case "$1" in
 		# overcommit_memory=1 prevents uClibc default 8 MiB pthread stack reservation
 		# inside libimp.so AllocModule() from failing ENOMEM on 64 MiB boards.
 		for kv in \
+			"kernel/printk=3 3 1 3" \
 			"vm/overcommit_memory=1" \
 			"vm/vfs_cache_pressure=100" \
-			"vm/dirty_background_bytes=1048576" \
-			"vm/dirty_bytes=3145728" \
-			"vm/min_free_kbytes=1536" \
+			"vm/dirty_background_bytes=262144" \
+			"vm/dirty_bytes=786432" \
+			"vm/min_free_kbytes=1024" \
+			"net/core/bpf_jit_enable=1" \
 			"net/core/rmem_default=65536" \
 			"net/core/wmem_default=65536" \
 			"net/core/rmem_max=262144" \
 			"net/core/wmem_max=262144" \
-			"net/netfilter/nf_conntrack_max=512"
+			"net/ipv4/tcp_syncookies=1"
 		do
 			k=${kv%%=*}; v=${kv#*=}
 			[ -w "/proc/sys/$k" ] && echo "$v" > "/proc/sys/$k" 2>/dev/null || true
 		done
+		if [ -w /sys/block/mtdblock2/queue/read_ahead_kb ]; then
+			echo 32 > /sys/block/mtdblock2/queue/read_ahead_kb 2>/dev/null || true
+		fi
 		if [ -w /sys/block/mmcblk0/queue/scheduler ]; then
-			echo noop > /sys/block/mmcblk0/queue/scheduler 2>/dev/null \
-				|| echo deadline > /sys/block/mmcblk0/queue/scheduler 2>/dev/null || true
+			echo deadline > /sys/block/mmcblk0/queue/scheduler 2>/dev/null \
+				|| echo noop > /sys/block/mmcblk0/queue/scheduler 2>/dev/null || true
 		fi
 		;;
 	stop)

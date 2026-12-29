@@ -26,10 +26,13 @@ case "${1:-}" in
         [ -f /overlay/ivdc.env ] && . /overlay/ivdc.env
         set +a
         mkdir -p "$log_dir"
-        # Cap default pthread stack reservation (uClibc defaults to 8 MiB per C/SDK thread).
-        ulimit -s 512 2>/dev/null || true
-        # Reclaim boot/fsck page cache so tx-isp kmalloc(order=6, 256 KiB) never fragments on 64 MiB DRAM.
+        # Cap Rust std::thread stack (default 2 MiB) to 256 KiB and C/SDK pthread stack to 384 KiB.
+        export RUST_MIN_STACK=262144
+        export T33GS_IVDC_MEM_LINE="${T33GS_IVDC_MEM_LINE:-768}"
+        ulimit -s 384 2>/dev/null || true
+        # Reclaim boot/fsck page cache and compact movable pages so tx-isp kmalloc(order=6, 256 KiB) never fragments on 64 MiB DRAM.
         echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
+        echo 1 > /proc/sys/vm/compact_memory 2>/dev/null || true
         exec "$exe" </dev/null >>"$log" 2>&1
         ;;
     status) running && [ -f "$ready" ] || exit 1 ;;

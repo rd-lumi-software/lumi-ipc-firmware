@@ -1,0 +1,60 @@
+#!/bin/sh
+
+DAEMON="crond"
+DAEMON_ARGS="-f -c /etc/crontabs"
+
+running() {
+	start-stop-daemon -t -K -q -x "$DAEMON"
+}
+
+start() {
+	echo -n "Starting $DAEMON: "
+	if ! grep -Eqv '^[[:space:]]*(#|$)' /etc/crontabs/* 2>/dev/null; then
+		echo "SKIP (no active cron jobs)"
+		return 0
+	fi
+	start-stop-daemon -b -S -q -x "$DAEMON" -- $DAEMON_ARGS
+	case $? in
+		0) echo "OK"; return 0 ;;
+		1) echo "OK (already running)"; return 0 ;;
+		*) echo "FAIL"; return 1 ;;
+	esac
+}
+
+stop() {
+	echo -n "Stopping $DAEMON: "
+	if ! running; then
+		rm -f "/var/run/$DAEMON.pid"
+		echo "OK (not running)"
+		return 0
+	fi
+	start-stop-daemon -K -q -x "$DAEMON"
+	i=0
+	while running && [ $i -lt 10 ]; do
+		i=$((i + 1))
+		sleep 1
+	done
+	if running; then
+		echo "FAIL"
+		return 1
+	fi
+	rm -f "/var/run/$DAEMON.pid"
+	echo "OK"
+}
+
+case "$1" in
+	start|stop)
+		$1
+		;;
+
+	restart|reload)
+		stop || exit 1
+		sleep 1
+		start
+		;;
+
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac

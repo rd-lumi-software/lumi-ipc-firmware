@@ -1,0 +1,74 @@
+#!/bin/sh
+
+DAEMON="syslogd"
+
+SYSLOG_SIZE=16
+
+SYSLOG_REMOTE=
+
+[ -r /etc/default/syslogd ] && . /etc/default/syslogd
+
+case "${SYSLOG_REMOTE}" in
+*[!A-Za-z0-9.:_-]*)
+	echo "syslogd: SYSLOG_REMOTE is not a bare host[:port], ignoring: ${SYSLOG_REMOTE}"
+	SYSLOG_REMOTE=
+	;;
+esac
+
+DAEMON_ARGS="-n -C${SYSLOG_SIZE:-16} -t${SYSLOG_REMOTE:+ -L -R ${SYSLOG_REMOTE}}"
+
+running() {
+	start-stop-daemon -t -K -q -x "$DAEMON"
+}
+
+start() {
+	if [ -e /lumi/bin/headless-services-v1 ] && [ -z "${SYSLOG_REMOTE}" ] && [ "${SYSLOG_LOCAL:-0}" != "1" ]; then
+		echo "Starting $DAEMON: SKIP (64M headless; use dmesg and /tmp/log)"
+		return 0
+	fi
+	echo -n "Starting $DAEMON${SYSLOG_REMOTE:+ (forwarding to ${SYSLOG_REMOTE})}: "
+	start-stop-daemon -b -S -q -x "$DAEMON" -- $DAEMON_ARGS
+	case $? in
+		0) echo "OK"; return 0 ;;
+		1) echo "OK (already running)"; return 0 ;;
+		*) echo "FAIL"; return 1 ;;
+	esac
+}
+
+stop() {
+	echo -n "Stopping $DAEMON: "
+	if ! running; then
+		rm -f "/var/run/$DAEMON.pid"
+		echo "OK (not running)"
+		return 0
+	fi
+	start-stop-daemon -K -q -x "$DAEMON"
+	i=0
+	while running && [ $i -lt 10 ]; do
+		i=$((i + 1))
+		sleep 1
+	done
+	if running; then
+		echo "FAIL"
+		return 1
+	fi
+	rm -f "/var/run/$DAEMON.pid"
+	echo "OK"
+}
+
+case "$1" in
+	start|stop)
+		$1
+		;;
+
+	restart|reload)
+		stop || exit 1
+		sleep 1
+		start
+		;;
+
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+		;;
+esac

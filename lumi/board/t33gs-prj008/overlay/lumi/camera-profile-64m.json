@@ -51,11 +51,11 @@
     "video": {
       "fps": 25,
       "gop": 50,
-      "h264_intra_budget_percent": 25,
-      "max_exposure_lines": 909,
-      "sharpness": 140,
-      "sinter_ratio": 112,
-      "temper_ratio": 128,
+      "h264_intra_budget_percent": 28,
+      "max_exposure_lines": 1350,
+      "sharpness": 148,
+      "sinter_ratio": 0,
+      "temper_ratio": 0,
       "enabled": true,
       "capture_keepalive": true,
       "idle_poll_ms": 8
@@ -95,7 +95,7 @@
       "wake_threshold": 0.9
     },
     "webrtc": {
-      "pacing_bps": 32000000,
+      "pacing_bps": 24000000,
       "bitrate_profiles_kbps": [
         4096,
         2000,
@@ -103,8 +103,8 @@
         1000
       ],
       "nack_cache_packets": 256,
-      "preserve_source_fps": false,
-      "idle_profile": "minimum",
+      "preserve_source_fps": true,
+      "idle_profile": "high",
       "adaptive": true,
       "remb_adaptive": true,
       "fixed_bitrate_kbps": 1000,
@@ -214,7 +214,7 @@
     }
   },
   "board_defaults": {
-    "bitstream_profile": "compact3",
+    "bitstream_profile": "compact320",
     "allow_zero_pixfmt": true,
     "shared_fs2_side": 640
   }
