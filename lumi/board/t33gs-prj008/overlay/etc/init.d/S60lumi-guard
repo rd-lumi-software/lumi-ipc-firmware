@@ -66,7 +66,17 @@ start() {
  mkdir -p "$LOG_DIR"
  tries=0; wlan_ip=''
  max_tries=15
- if [ "${LUMI_BG_WIFI_WAIT:-0}" = 1 ]; then
+ wlanssid=""
+ if command -v fw_printenv >/dev/null 2>&1; then
+  wlanssid=$(fw_printenv -n wlanssid 2>/dev/null || true)
+ fi
+ if [ -z "$wlanssid" ]; then
+  # Unprovisioned / post-factory-reset boot: do not block on Wi-Fi IP; enter BLE/QR pairing immediately.
+  while sd_check_active && [ "$tries" -lt "$max_tries" ]; do
+   tries=$((tries + 1)); sleep 1
+  done
+  export LUMI_PROVISIONING_ENABLED=1
+ elif [ "${LUMI_BG_WIFI_WAIT:-0}" = 1 ]; then
   while [ ! -e "$INHIBIT" ] && [ ! -e "$STARTED" ]; do
    wlan_ip=$(wlan_ipv4)
    [ -n "$wlan_ip" ] && ! sd_check_active && break
@@ -78,14 +88,17 @@ start() {
    [ -n "$wlan_ip" ] && ! sd_check_active && break
    tries=$((tries + 1)); sleep 1
   done
-  if [ -z "$wlan_ip" ] || sd_check_active; then
-   echo 'Lumi runtime: Wi-Fi IPv4 or offline SD fsck pending; deferring startup to one-shot background waiter'
+  if sd_check_active; then
+   echo 'Lumi runtime: offline SD fsck pending; deferring startup to one-shot background waiter'
    LUMI_BG_WIFI_WAIT=1 "$0" start </dev/null >>"$LOG_DIR/lumi-guard.log" 2>&1 &
    return 0
   fi
+  if [ -z "$wlan_ip" ]; then
+   echo 'Lumi runtime: Wi-Fi IPv4 unavailable after timeout; starting runtime with BLE provisioning enabled'
+   export LUMI_PROVISIONING_ENABLED=1
+  fi
  fi
- [ -n "$wlan_ip" ] || return 1
- ensure_default_route
+ if [ -n "$wlan_ip" ]; then ensure_default_route; fi
  # Latch startup attempt so IMP is never reopened twice in the same boot.
  cat /proc/sys/kernel/random/boot_id > "$STARTED"
  config_root=$($BIN/lumi-config dev-wait "$PROFILE" /overlay /tmp)
@@ -211,6 +224,19 @@ start() {
   else
    echo 'Lumi SDN: invalid shell syntax in /overlay/lumi-sdn/sdn.env' >&2
   fi
+ fi
+ if [ -f /overlay/lumi-sdn/credentials.env ] && [ ! -L /overlay/lumi-sdn/credentials.env ] &&
+    [ "$(stat -c '%u:%a' /overlay/lumi-sdn/credentials.env)" = 0:600 ]; then
+  if sh -n /overlay/lumi-sdn/credentials.env >/dev/null 2>&1; then
+   set -a
+   . /overlay/lumi-sdn/credentials.env
+   set +a
+  else
+   echo 'Lumi SDN: invalid shell syntax in /overlay/lumi-sdn/credentials.env' >&2
+  fi
+ fi
+ if [ ! -f "$LUMI_SDN_DEVICE_FILE" ]; then
+  export LUMI_PROVISIONING_ENABLED=1
  fi
  if [ -n "${LUMI_SDN_ACTIVATOR_URL:-}" ]; then
   if [ ! -f "$LUMI_SDN_KEY_FILE" ] || [ -L "$LUMI_SDN_KEY_FILE" ] ||
