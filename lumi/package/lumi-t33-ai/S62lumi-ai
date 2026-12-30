@@ -1,11 +1,13 @@
 #!/bin/sh
-# Optional independent worker. Startup failure must leave streaming untouched.
+# Optional independent worker (pure-Rust direct TNPU runtime; model lives in /overlay/lumi-ai/).
+# Startup failure or missing overlay model must leave streaming untouched.
 set -eu
 umask 077
 app=/lumi/ai
 exe=$app/bin/lumi-ai-detect
 pid=/run/lumi-ai.pid
 ready=/run/lumi-ai.ready
+DEFAULT_MODEL=/overlay/lumi-ai/yolov8s_640x384_t33_nv12.mgk
 running() {
     # S34 bind-mounts the executable from tmpfs. /proc may report its
     # original path, so compare the underlying inode instead.
@@ -29,28 +31,17 @@ case "${1:-}" in
         [ "${LUMI_AI_ENABLED:-0}" = 1 ] || exit 0
         [ -c /dev/ingenic-npu ] && [ -S /tmp/lumi-core-control.sock ] || exit 0
         [ -f /tmp/lumi-supervisor.ready ] || exit 0
-        [ -r "$app/model.sha256" ] || exit 0
-        read -r digest model < "$app/model.sha256"
-        [ -n "${model:-}" ] || exit 1
-        case "$model" in
-            "$app"/model/*.mgk) ;;
-            *) exit 1 ;;
-        esac
+        model="${LUMI_AI_MODEL_PATH:-$DEFAULT_MODEL}"
         if [ ! -e "$model" ]; then
             echo "Lumi AI: model $model not provisioned in /overlay; skipping AI detector" >&2
             exit 0
         fi
         [ -f "$model" ] && [ ! -L "$model" ] || exit 1
-        # Skip userland 6.13 MiB full-file read when the model comes straight from
-        # read-only SquashFS (/rom), where kernel XZ block CRC32 already verifies every
-        # 64 KiB block on demand; still hash-verify if overlaid on /overlay.
-        if [ ! -r "/rom$model" ] || [ ! "/rom$model" -ef "$model" ]; then
-            sha256sum -c "$app/model.sha256" || exit 1
-        fi
         mkdir -p /tmp/lumi-ai-uclibc-runtime
         ln -sfn /lumi/lib/ld-uClibc.so.0 /tmp/lumi-ai-uclibc-runtime/ld-uClibc.so.0
-        export LD_LIBRARY_PATH="$app/lib:/lumi/lib"
+        export LD_LIBRARY_PATH="/lumi/lib"
         export LUMI_AI_LOOPBACK_ONLY=1 LUMI_AI_RULE_ENABLE=0
+        export LUMI_AI_CMA_KIB="${LUMI_AI_CMA_KIB:-5800}"
         if [ -n "${LUMI_AI_VIEW_SUBNET:-}" ]; then
             export LUMI_AI_LOOPBACK_ONLY=0 LUMI_AI_VIEW_SUBNET
         fi

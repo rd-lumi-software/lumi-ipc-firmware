@@ -6,8 +6,8 @@
   "environment_data_bytes": 16384,
   "partitions": [
     {"name": "boot", "offset": 0, "bytes": 262144},
-    {"name": "kernel", "offset": 262144, "bytes": 2129920},
-    {"name": "root", "offset": 2392064, "bytes": 7012352},
+    {"name": "kernel", "offset": 262144, "bytes": 1572864},
+    {"name": "root", "offset": 1835008, "bytes": 7569408},
     {"name": "rootfs_data", "offset": 9404416, "bytes": 7340032},
     {"name": "env", "offset": 16744448, "bytes": 32768}
   ],

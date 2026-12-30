@@ -419,12 +419,12 @@ class PipelineTests(unittest.TestCase):
             mtd = Path(temp) / 'mtd'
             current = ('dev: size erasesize name\n'
                        'mtd0: 00040000 00008000 "boot"\n'
-                       'mtd1: 00208000 00008000 "kernel"\n'
-                       'mtd2: 006b0000 00008000 "root"\n'
+                       'mtd1: 00180000 00008000 "kernel"\n'
+                       'mtd2: 00738000 00008000 "root"\n'
                        'mtd3: 00700000 00008000 "rootfs_data"\n'
                        'mtd4: 00008000 00008000 "env"\n')
             script = 'die() { exit 21; }\n' + guard.replace('/proc/mtd', str(mtd))
-            for layout, code in ((current, 0), (current.replace('006b0000', '00400000'), 21)):
+            for layout, code in ((current, 0), (current.replace('00738000', '00400000'), 21)):
                 mtd.write_text(layout)
                 result = subprocess.run(['/bin/sh', '-c', script])
                 self.assertEqual(result.returncode, code)
@@ -443,7 +443,7 @@ class PipelineTests(unittest.TestCase):
             image = (out / 'lumi-t33gs-full.bin').read_bytes()
             self.assertEqual(len(image), 16 * 1024 * 1024)
             self.assertEqual(image[0x40000:0x40000 + len(kernel())], kernel())
-            self.assertEqual(image[0x248000:0x249000], rootfs())
+            self.assertEqual(image[0x1c0000:0x1c1000], rootfs())
             self.assertEqual(image[0xf78000:0xff8000], b'\xff' * 0x80000)
             with tarfile.open(out / 'lumi-t33gs-ota.tgz') as tar:
                 self.assertEqual(set(tar.getnames()), {'uImage.t33', 'rootfs.squashfs.t33',
