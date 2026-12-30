@@ -188,6 +188,40 @@ start() {
  "$BIN/lumi-gateway-permissions" > /tmp/lumi-gateway.env
  . /tmp/lumi-gateway.env
  export LUMI_CONFIG_PATH
+ # Optional SDN + Protobuf v1 runtime configuration.
+ # Device private key lives in /overlay/lumi-identity/sdn-key.pem (preserved across factory reset);
+ # home binding and certs live in /overlay/lumi-sdn/ (purged on factory reset).
+ export LUMI_SDN_KEY_FILE=/overlay/lumi-identity/sdn-key.pem
+ export LUMI_SDN_DEVICE_FILE=/overlay/lumi-sdn/device.json
+ export LUMI_SDN_DATA_DIR=/overlay/lumi-sdn
+ if [ -f /lumi/sdn/activator-ca.pem ] && [ ! -L /lumi/sdn/activator-ca.pem ]; then
+  export LUMI_SDN_ACTIVATOR_CA=/lumi/sdn/activator-ca.pem
+ fi
+ if [ -f /lumi/sdn/sdn.env ] && [ ! -L /lumi/sdn/sdn.env ]; then
+  set -a
+  . /lumi/sdn/sdn.env
+  set +a
+ fi
+ if [ -f /overlay/lumi-sdn/sdn.env ] && [ ! -L /overlay/lumi-sdn/sdn.env ] &&
+    [ "$(stat -c '%u:%a' /overlay/lumi-sdn/sdn.env)" = 0:600 ]; then
+  if sh -n /overlay/lumi-sdn/sdn.env >/dev/null 2>&1; then
+   set -a
+   . /overlay/lumi-sdn/sdn.env
+   set +a
+  else
+   echo 'Lumi SDN: invalid shell syntax in /overlay/lumi-sdn/sdn.env' >&2
+  fi
+ fi
+ if [ -n "${LUMI_SDN_ACTIVATOR_URL:-}" ]; then
+  if [ ! -f "$LUMI_SDN_KEY_FILE" ] || [ -L "$LUMI_SDN_KEY_FILE" ] ||
+     [ "$(stat -c '%u:%a' "$LUMI_SDN_KEY_FILE")" != 0:600 ]; then
+   echo "Lumi SDN: key $LUMI_SDN_KEY_FILE must be a root-owned mode-0600 file; SDN disabled" >&2
+   unset LUMI_SDN_ACTIVATOR_URL
+  else
+   mkdir -p "$LUMI_SDN_DATA_DIR"
+   chmod 700 "$LUMI_SDN_DATA_DIR"
+  fi
+ fi
  rm -f "$READY"
  if managed; then
   if [ "$LUMI_MODULE_VOICE" = 1 ]; then
