@@ -6,7 +6,7 @@ CONFIG_I2C_CHARDEV=y
 # GMAC_PORTB overlaps them; do not reserve or mux these pins for Ethernet.
 # CONFIG_JZ_MAC is not set
 CONFIG_CMA=y
-CONFIG_CMA_SIZE_MBYTES=12
+CONFIG_CMA_SIZE_MBYTES=8
 CONFIG_COMPACTION=y
 CONFIG_IPV6=y
 

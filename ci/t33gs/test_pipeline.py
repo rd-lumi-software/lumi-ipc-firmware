@@ -420,11 +420,11 @@ class PipelineTests(unittest.TestCase):
             current = ('dev: size erasesize name\n'
                        'mtd0: 00040000 00008000 "boot"\n'
                        'mtd1: 00208000 00008000 "kernel"\n'
-                       'mtd2: 00d30000 00008000 "root"\n'
-                       'mtd3: 00080000 00008000 "rootfs_data"\n'
+                       'mtd2: 006b0000 00008000 "root"\n'
+                       'mtd3: 00700000 00008000 "rootfs_data"\n'
                        'mtd4: 00008000 00008000 "env"\n')
             script = 'die() { exit 21; }\n' + guard.replace('/proc/mtd', str(mtd))
-            for layout, code in ((current, 0), (current.replace('00d30000', '00400000'), 21)):
+            for layout, code in ((current, 0), (current.replace('006b0000', '00400000'), 21)):
                 mtd.write_text(layout)
                 result = subprocess.run(['/bin/sh', '-c', script])
                 self.assertEqual(result.returncode, code)

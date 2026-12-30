@@ -30,6 +30,13 @@ done
 for file in MODEL_MANIFEST.json THIRD_PARTY_NOTICES.md licenses.tar.gz; do
     install -Dm644 "$bundle/$file" "$dest/$file"
 done
-install -Dm644 "$bundle/model/$model" "$dest/model/$model"
+mkdir -p "$dest/model"
+if [ "${LUMI_T33_AI_EMBED_MODEL:-0}" = 1 ]; then
+    install -Dm644 "$bundle/model/$model" "$dest/model/$model"
+fi
 echo "$hash  /lumi/ai/model/$model" > "$dest/model.sha256"
+if [ -n "${LUMI_T33_AI_OVERLAY_OUT:-}" ]; then
+    install -Dm644 "$bundle/model/$model" "$LUMI_T33_AI_OVERLAY_OUT/lumi/ai/model/$model"
+    echo "$hash  /lumi/ai/model/$model" > "$LUMI_T33_AI_OVERLAY_OUT/lumi/ai/model.sha256"
+fi
 install -Dm755 "$dir/S62lumi-ai" "$target/etc/init.d/S62lumi-ai"

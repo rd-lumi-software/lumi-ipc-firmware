@@ -29,13 +29,18 @@ case "${1:-}" in
         [ "${LUMI_AI_ENABLED:-0}" = 1 ] || exit 0
         [ -c /dev/ingenic-npu ] && [ -S /tmp/lumi-core-control.sock ] || exit 0
         [ -f /tmp/lumi-supervisor.ready ] || exit 0
-        [ -r "$app/model.sha256" ] || exit 1
+        [ -r "$app/model.sha256" ] || exit 0
         read -r digest model < "$app/model.sha256"
-        [ -n "${model:-}" ] && [ -f "$model" ] && [ ! -L "$model" ] || exit 1
+        [ -n "${model:-}" ] || exit 1
         case "$model" in
             "$app"/model/*.mgk) ;;
             *) exit 1 ;;
         esac
+        if [ ! -e "$model" ]; then
+            echo "Lumi AI: model $model not provisioned in /overlay; skipping AI detector" >&2
+            exit 0
+        fi
+        [ -f "$model" ] && [ ! -L "$model" ] || exit 1
         # Skip userland 6.13 MiB full-file read when the model comes straight from
         # read-only SquashFS (/rom), where kernel XZ block CRC32 already verifies every
         # 64 KiB block on demand; still hash-verify if overlaid on /overlay.

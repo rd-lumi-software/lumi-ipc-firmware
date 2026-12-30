@@ -38,7 +38,7 @@ def validate(root):
         raise ValueError('uImage name does not match the kernel release required by OTA')
     config = set((root / 'kernel.config').read_text().splitlines())
     required = ('CONFIG_SOC_PRJ008=y', 'CONFIG_KERNEL_4_4_94=y',
-                'CONFIG_CMA_SIZE_MBYTES=12', 'CONFIG_IPV6=y',
+                'CONFIG_CMA_SIZE_MBYTES=8', 'CONFIG_IPV6=y',
                 'CONFIG_SQUASHFS_FILE_DIRECT=y',
                 'CONFIG_USB_DWC2_HOST=y', 'CONFIG_OVERLAY_FS=y', 'CONFIG_BLK_DEV_LOOP=y', 'CONFIG_CFG80211=y',
                 '# CONFIG_INGENIC_MAC is not set', '# CONFIG_PM is not set')

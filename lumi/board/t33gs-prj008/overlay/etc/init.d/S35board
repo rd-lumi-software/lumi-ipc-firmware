@@ -36,9 +36,32 @@ case "$1" in
 		MODULE_DIR="/lib/modules/$(uname -r)/ingenic"
 		ISP_MOD="${ISP_MODULE:-tx-isp-${SOC_PROJECT:-PRJ008}.ko}"
 		if [ -f "$MODULE_DIR/$ISP_MOD" ] && ! lsmod | grep -q '^tx_isp'; then
+			# Enable IVDC direct mode by default on 64 MiB DRAM boards (rmem <= 24M)
+			# so factory-fresh boots and overlay wipes never fail 4MP VBM allocation.
+			# /overlay/ivdc.env remains an optional dev override.
+			rmem_mb=""
+			if [ -r /proc/cmdline ]; then
+				for tok in $(cat /proc/cmdline); do
+					case "$tok" in
+						rmem=*M@*|rmem=*M)
+							val=${tok#rmem=}
+							val=${val%%M*}
+							case "$val" in
+								''|*[!0-9]*) ;;
+								*) rmem_mb=$val ;;
+							esac
+							;;
+					esac
+				done
+			fi
+			if [ -n "$rmem_mb" ] && [ "$rmem_mb" -le 24 ]; then
+				IVDC_DIRECT_MODE=1
+				IVDC_MEM_LINE=768
+				IVDC_MEM_STRIDE=2560
+			fi
 			[ -f /overlay/ivdc.env ] && . /overlay/ivdc.env
 			IVDC_ARGS=""
-			[ "${IVDC_DIRECT_MODE:-0}" = 1 ] && IVDC_ARGS="direct_mode=1 ivdc_mem_line=${IVDC_MEM_LINE:-448} ivdc_mem_stride=${IVDC_MEM_STRIDE:-2560}"
+			[ "${IVDC_DIRECT_MODE:-0}" = 1 ] && IVDC_ARGS="direct_mode=1 ivdc_mem_line=${IVDC_MEM_LINE:-768} ivdc_mem_stride=${IVDC_MEM_STRIDE:-2560}"
 			insmod "$MODULE_DIR/$ISP_MOD" \
 				isp_memopt=${LUMI_ISP_MEMOPT:-1} \
 				clk_name=sclka isp_clk=380000000 \

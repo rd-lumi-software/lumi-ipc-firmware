@@ -4,11 +4,17 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import zlib
 
-DEFAULT_LAYOUT = Path(__file__).resolve().parents[1] / 'lumi/board/t33gs-prj008/layout.json'
+DEFAULT_LAYOUT = Path(
+    os.environ.get(
+        'LUMI_T33GS_LAYOUT',
+        str(Path(__file__).resolve().parents[1] / 'lumi/board/t33gs-prj008/layout.json'),
+    )
+)
 
 
 def load_layout(path=DEFAULT_LAYOUT):

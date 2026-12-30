@@ -164,7 +164,9 @@ def package(uboot, kernel, rootfs, sources, inputs_sha256, output):
         'layout': {'flash_bytes': nor.FLASH_SIZE, 'kernel': nor.KERNEL, 'rootfs': nor.ROOTFS,
                    'environment_offset': nor.ENV_OFFSET, 'board_config': nor.LAYOUT},
         'ota': {'updates': ['kernel', 'rootfs'], 'preserves': ['uboot', 'environment', 'rootfs_data'],
-                'requires': 'Existing T33gs 256k/2080k/13504k/512k/32k NOR layout'},
+                'requires': 'Existing T33gs ' + '/'.join(
+                    f"{p['bytes'] // 1024}k" for p in nor.LAYOUT['partitions']
+                ) + ' NOR layout'},
         'files': {name: {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
                   for name, data in files.items()},
     }

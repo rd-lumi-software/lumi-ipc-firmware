@@ -153,7 +153,7 @@ fi
 python3 - "$BUILD/.config" <<'PY'
 import pathlib,sys
 cfg=pathlib.Path(sys.argv[1]).read_text().splitlines()
-for line in ('CONFIG_SOC_PRJ008=y','CONFIG_KERNEL_4_4_94=y','CONFIG_CMA_SIZE_MBYTES=12',
+for line in ('CONFIG_SOC_PRJ008=y','CONFIG_KERNEL_4_4_94=y','CONFIG_CMA_SIZE_MBYTES=8',
              'CONFIG_SQUASHFS_FILE_DIRECT=y',
              'CONFIG_USB_DWC2_HOST=y','CONFIG_IPV6=y','CONFIG_OVERLAY_FS=y',
              '# CONFIG_INGENIC_MAC is not set','# CONFIG_PM is not set'):

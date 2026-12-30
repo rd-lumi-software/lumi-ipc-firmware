@@ -21,7 +21,31 @@ case "${1:-}" in
     guard-run)
         [ -f /lumi/bin/guard-manager-v1 ] && [ -n "${LUMI_GUARD_SOCKET:-}" ] || exit 1
         [ -r /tmp/core.conf ] || exit 1
+        # Mirror kernel tx-isp direct_mode=1 by default so 64 MiB factory-fresh boots
+        # never depend on /overlay/ivdc.env; /overlay/ivdc.env can still override.
+        isp_direct=0
+        isp_line=""
+        for p in /sys/module/tx_isp*/parameters/direct_mode; do
+            if [ -r "$p" ]; then
+                isp_direct=$(cat "$p" 2>/dev/null || echo 0)
+                break
+            fi
+        done
+        for p in /sys/module/tx_isp*/parameters/ivdc_mem_line; do
+            if [ -r "$p" ]; then
+                isp_line=$(cat "$p" 2>/dev/null || true)
+                break
+            fi
+        done
         set -a
+        if [ "$isp_direct" = 1 ]; then
+            T33GS_ENABLE_IVDC=1
+            case "$isp_line" in
+                ''|*[!0-9]*|0) T33GS_IVDC_MEM_LINE=768 ;;
+                *) T33GS_IVDC_MEM_LINE=$isp_line ;;
+            esac
+            T33GS_VENC_MAX_STREAM_CNT=4
+        fi
         . /tmp/core.conf
         [ -f /overlay/ivdc.env ] && . /overlay/ivdc.env
         set +a
