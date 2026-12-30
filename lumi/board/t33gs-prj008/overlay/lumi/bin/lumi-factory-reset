@@ -27,6 +27,7 @@ fi
 purge_paths="
 config.json
 lumi-gateway
+lumi-sdn
 relay-key.json
 network.env
 lumi-runtime-recovery
