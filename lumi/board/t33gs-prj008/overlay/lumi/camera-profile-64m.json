@@ -11,7 +11,7 @@
     "snapshot": true,
     "rtsp": true,
     "connectivity": true,
-    "relay": true
+    "relay": false
   },
   "video": {
     "separate_worker_intra_budget_percent": 50,
@@ -44,9 +44,7 @@
       "utc_offset_minutes": 420,
       "generation": 0,
       "led_stealth": false,
-      "http_lan": false,
-      "reset_hold_ms": 5000,
-      "gateway_workers": 1
+      "reset_hold_ms": 5000
     },
     "video": {
       "fps": 25,
@@ -109,9 +107,7 @@
       "remb_adaptive": true,
       "fixed_bitrate_kbps": 1000,
       "disconnect_constrained": true,
-      "http_bind": "127.0.0.1:8080",
       "h264_profile": "profile-level-id=4d4032;packetization-mode=1;level-asymmetry-allowed=1",
-      "stream_path": "/main",
       "max_viewers": 2
     },
     "rtsp": {
@@ -188,29 +184,12 @@
         "healthy_reset_s": 1800
       }
     },
-    "relay": {
-      "rust_log": "info",
-      "connector_protocol": "quic",
-      "server_list_endpoints": "https://api-storage-staging.gofa.vn/relay-cloud/staging/hc/app.txt",
-      "https_dest": "127.0.0.1:8443",
-      "rtsp_dest": "auto",
-      "rtsps_dest": "127.0.0.1:18555",
-      "forward_addr": "127.0.0.1:10000",
-      "top_q_select": 5,
-      "route_tick": 300,
-      "enable_reroute": true
-    },
     "modules": {
       "ptz": true,
       "osd": true,
       "snapshot": true,
       "rtsp": true,
-      "connectivity": true,
-      "relay": false
-    },
-    "diagnostics": {
-      "perf_diagnostics": false,
-      "snapshot_timing": true
+      "connectivity": true
     }
   },
   "board_defaults": {
